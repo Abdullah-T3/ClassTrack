@@ -46,36 +46,43 @@ void main() {
     expect(viewModel.record!.status, AttendanceStatus.present);
   });
 
-  test('U10: outside the radius -> PUNCH IN is rejected with the message',
-      () async {
-    location.fix = fixAt(64);
-    final viewModel = build();
-    await viewModel.ready;
+  test(
+    'U10: outside the radius -> PUNCH IN is rejected with the message',
+    () async {
+      location.fix = fixAt(64);
+      final viewModel = build();
+      await viewModel.ready;
 
-    expect(viewModel.state, PunchState.readyOutside);
-    expect(viewModel.isInside, isFalse);
+      expect(viewModel.state, PunchState.readyOutside);
+      expect(viewModel.isInside, isFalse);
 
-    await viewModel.punchIn();
+      await viewModel.punchIn();
 
-    expect(viewModel.state, PunchState.rejectedOutside);
-    expect(viewModel.statusMessage, 'Outside allowed area');
-    expect(attendance.records.values.single.status, AttendanceStatus.rejected);
-  });
+      expect(viewModel.state, PunchState.rejectedOutside);
+      expect(viewModel.statusMessage, 'Outside allowed area');
+      expect(
+        attendance.records.values.single.status,
+        AttendanceStatus.rejected,
+      );
+    },
+  );
 
-  test('a session that has already expired never asks for the location',
-      () async {
-    final viewModel = build(
-      session: testSession(
-        startTime: testNow.subtract(const Duration(minutes: 5)),
-      ),
-    );
-    await viewModel.ready;
+  test(
+    'a session that has already expired never asks for the location',
+    () async {
+      final viewModel = build(
+        session: testSession(
+          startTime: testNow.subtract(const Duration(minutes: 5)),
+        ),
+      );
+      await viewModel.ready;
 
-    expect(viewModel.state, PunchState.expired);
-    expect(viewModel.statusMessage, AppStrings.sessionExpired);
-    expect(location.calls, 0);
-    expect(viewModel.canPunch, isFalse);
-  });
+      expect(viewModel.state, PunchState.expired);
+      expect(viewModel.statusMessage, AppStrings.sessionExpired);
+      expect(location.calls, 0);
+      expect(viewModel.canPunch, isFalse);
+    },
+  );
 
   test('a student with a record sees "Already recorded"', () async {
     attendance.seed(testRecord());
@@ -101,28 +108,30 @@ void main() {
     expect(attendance.submitCalls, 1);
   });
 
-  test('permission denied, blocked and GPS off each have their own state',
-      () async {
-    location.failure = const AppFailure(FailureType.permissionDenied);
-    final denied = build();
-    await denied.ready;
-    expect(denied.state, PunchState.permissionNeeded);
-    expect(denied.statusMessage, AppStrings.permissionNeeded);
+  test(
+    'permission denied, blocked and GPS off each have their own state',
+    () async {
+      location.failure = const AppFailure(FailureType.permissionDenied);
+      final denied = build();
+      await denied.ready;
+      expect(denied.state, PunchState.permissionNeeded);
+      expect(denied.statusMessage, AppStrings.permissionNeeded);
 
-    location.failure = const AppFailure(FailureType.permissionDeniedForever);
-    final blocked = build();
-    await blocked.ready;
-    expect(blocked.state, PunchState.permissionBlocked);
-    await blocked.openSettings();
-    expect(location.openedAppSettings, isTrue);
+      location.failure = const AppFailure(FailureType.permissionDeniedForever);
+      final blocked = build();
+      await blocked.ready;
+      expect(blocked.state, PunchState.permissionBlocked);
+      await blocked.openSettings();
+      expect(location.openedAppSettings, isTrue);
 
-    location.failure = const AppFailure(FailureType.locationOff);
-    final gpsOff = build();
-    await gpsOff.ready;
-    expect(gpsOff.state, PunchState.locationOff);
-    await gpsOff.openSettings();
-    expect(location.openedLocationSettings, isTrue);
-  });
+      location.failure = const AppFailure(FailureType.locationOff);
+      final gpsOff = build();
+      await gpsOff.ready;
+      expect(gpsOff.state, PunchState.locationOff);
+      await gpsOff.openSettings();
+      expect(location.openedLocationSettings, isTrue);
+    },
+  );
 
   test('after the permission is granted, refreshLocation recovers', () async {
     location.failure = const AppFailure(FailureType.permissionDenied);
@@ -159,26 +168,30 @@ void main() {
     expect(attendance.records, isEmpty);
   });
 
-  test('when the countdown ends the screen moves to "Session expired"',
-      () async {
-    final viewModel = build();
-    await viewModel.ready;
+  test(
+    'when the countdown ends the screen moves to "Session expired"',
+    () async {
+      final viewModel = build();
+      await viewModel.ready;
 
-    viewModel.onTimerFinished();
+      viewModel.onTimerFinished();
 
-    expect(viewModel.state, PunchState.expired);
-    await viewModel.punchIn();
-    expect(attendance.records, isEmpty);
-  });
+      expect(viewModel.state, PunchState.expired);
+      await viewModel.punchIn();
+      expect(attendance.records, isEmpty);
+    },
+  );
 
-  test('an accepted result is not overwritten when the countdown ends',
-      () async {
-    final viewModel = build();
-    await viewModel.ready;
-    await viewModel.punchIn();
+  test(
+    'an accepted result is not overwritten when the countdown ends',
+    () async {
+      final viewModel = build();
+      await viewModel.ready;
+      await viewModel.punchIn();
 
-    viewModel.onTimerFinished();
+      viewModel.onTimerFinished();
 
-    expect(viewModel.state, PunchState.accepted);
-  });
+      expect(viewModel.state, PunchState.accepted);
+    },
+  );
 }

@@ -114,4 +114,22 @@ class FirestoreAttendanceRepository implements AttendanceRepository {
       }
     });
   }
+
+  @override
+  Future<void> saveQuizScores(Map<String, int> scoresByRecordId) {
+    return guard(() async {
+      final entries = scoresByRecordId.entries.toList();
+      // Each update makes the rules read the session and the answer key;
+      // small batches keep every write well under the read limit.
+      for (var start = 0; start < entries.length; start += _scoreBatchSize) {
+        final batch = _db.batch();
+        for (final entry in entries.skip(start).take(_scoreBatchSize)) {
+          batch.update(_records.doc(entry.key), {'quizScore': entry.value});
+        }
+        await batch.commit().timeout(writeTimeout);
+      }
+    });
+  }
+
+  static const _scoreBatchSize = 5;
 }

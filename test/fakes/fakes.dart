@@ -55,6 +55,36 @@ class FakeAttendanceRepository implements AttendanceRepository {
     _changes.add(null);
   }
 
+  /// Scores saved by the teacher's app, by record ID.
+  final Map<String, int> savedScores = {};
+
+  @override
+  Future<void> saveQuizScores(Map<String, int> scoresByRecordId) async {
+    savedScores.addAll(scoresByRecordId);
+    for (final entry in scoresByRecordId.entries) {
+      final r = records[entry.key];
+      if (r == null) continue;
+      records[entry.key] = AttendanceRecord(
+        sessionId: r.sessionId,
+        classId: r.classId,
+        teacherId: r.teacherId,
+        studentId: r.studentId,
+        studentName: r.studentName,
+        studentNumber: r.studentNumber,
+        time: r.time,
+        status: r.status,
+        mode: r.mode,
+        location: r.location,
+        distance: r.distance,
+        accuracy: r.accuracy,
+        isMocked: r.isMocked,
+        quizScore: entry.value,
+        answers: r.answers,
+      );
+    }
+    _changes.add(null);
+  }
+
   Stream<List<AttendanceRecord>> _watch(
     bool Function(AttendanceRecord) test,
   ) async* {
@@ -233,11 +263,28 @@ class FakeQuizRepository implements QuizRepository {
   final Map<String, Quiz> quizzes = {};
   int saveCalls = 0;
 
+  /// Like Firestore: students get the questions without the answer key.
   @override
-  Future<Quiz?> getQuizForClass(String classId) async => quizzes[classId];
+  Future<Quiz?> getQuizForClass(String classId) async => getQuiz(classId);
 
   @override
-  Future<Quiz?> getQuiz(String quizId) async => quizzes[quizId];
+  Future<Quiz?> getQuiz(String quizId) async {
+    final quiz = quizzes[quizId];
+    if (quiz == null) return null;
+    return Quiz(
+      id: quiz.id,
+      classId: quiz.classId,
+      teacherId: quiz.teacherId,
+      title: quiz.title,
+      questions: [
+        for (final q in quiz.questions)
+          QuizQuestion(text: q.text, options: q.options),
+      ],
+    );
+  }
+
+  @override
+  Future<Quiz?> getQuizWithAnswers(String quizId) async => quizzes[quizId];
 
   @override
   Future<void> saveQuiz(Quiz quiz) async {

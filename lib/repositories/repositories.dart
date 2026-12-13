@@ -67,11 +67,17 @@ abstract class ClassRepository {
 
 abstract class QuizRepository {
   /// The quiz prepared for a class, or null when the teacher has not made one.
+  /// Questions only: the answer key is not included.
   Future<Quiz?> getQuizForClass(String classId);
 
+  /// Same as [getQuizForClass], by quiz ID. Questions only.
   Future<Quiz?> getQuiz(String quizId);
 
-  /// Stores the five questions in Firestore (FR5).
+  /// The quiz with its answer key. Only the class teacher is allowed to read
+  /// the key, so only the teacher's screens call this.
+  Future<Quiz?> getQuizWithAnswers(String quizId);
+
+  /// Stores the five questions and, separately, the answer key (FR5).
   Future<void> saveQuiz(Quiz quiz);
 }
 
@@ -139,6 +145,11 @@ abstract class AttendanceRepository {
     required List<Enrollment> absentees,
     required DateTime time,
   });
+
+  /// Stores the scores the teacher's app calculated for quiz attempts, as a
+  /// map from record ID to score. The Security Rules recheck each score
+  /// against the answer key.
+  Future<void> saveQuizScores(Map<String, int> scoresByRecordId);
 }
 
 // ------------------------------------------------------------- location ----

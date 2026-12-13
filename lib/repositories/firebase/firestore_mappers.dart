@@ -21,6 +21,7 @@ abstract final class Collections {
   static const classes = 'classes';
   static const enrollments = 'enrollments';
   static const quizzes = 'quizzes';
+  static const quizKeys = 'quiz_keys';
   static const sessions = 'attendance_sessions';
   static const records = 'attendance_records';
 }
@@ -161,20 +162,32 @@ Enrollment enrollmentFromDoc(Doc doc) {
 
 // ----------------------------------------------------------------- quiz ----
 
+/// The questions only. Enrolled students can read this document, so the
+/// correct answers are never stored in it (see [quizKeyToMap]).
 JsonMap quizToMap(Quiz quiz) => {
   'classId': quiz.classId,
   'teacherId': quiz.teacherId,
   'title': quiz.title,
   'questions': [
     for (final question in quiz.questions)
-      {
-        'text': question.text,
-        'options': question.options,
-        'correctIndex': question.correctIndex,
-      },
+      {'text': question.text, 'options': question.options},
   ],
   'updatedAt': FieldValue.serverTimestamp(),
 };
+
+/// The answer key, in `quiz_keys/{classId}`: readable only by the teacher.
+JsonMap quizKeyToMap(Quiz quiz) => {
+  'classId': quiz.classId,
+  'teacherId': quiz.teacherId,
+  'answers': quiz.correctAnswers ?? const <int>[],
+  'updatedAt': FieldValue.serverTimestamp(),
+};
+
+/// The answers stored in a `quiz_keys` document.
+List<int> answerKeyFromDoc(Doc doc) {
+  final raw = doc.data()?['answers'] as List<dynamic>? ?? const [];
+  return [for (final value in raw) _intOrNull(value) ?? -1];
+}
 
 Quiz quizFromDoc(Doc doc) {
   final data = doc.data() ?? const {};
@@ -193,7 +206,6 @@ Quiz quizFromDoc(Doc doc) {
               for (final option in raw['options'] as List<dynamic>? ?? const [])
                 _string(option),
             ],
-            correctIndex: _intOrNull(raw['correctIndex']) ?? 0,
           ),
     ],
   );

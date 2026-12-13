@@ -19,6 +19,11 @@ quiz (Mode 2). Each student gets one record per session: present, rejected
   student attendance history
 - Backend validation in Firestore Security Rules: enrolment, time window
   against the server clock, distance from the teacher, one record per student
+- Quiz answer key kept apart from the questions (`quiz_keys`, teacher only):
+  students submit answers, the teacher's app marks them, and the rules
+  recount every score before it is stored
+- Sessions (which hold the teacher's location) are readable only by the
+  class teacher and enrolled students
 - Phone clock correction (`ServerClock`) so countdowns match the server
 - Light and dark themes (follows the phone until the user chooses)
 

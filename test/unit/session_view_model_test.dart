@@ -53,17 +53,19 @@ void main() {
     expect(viewModel.isLoading, isFalse);
   });
 
-  test('the session cannot start before the teacher location is known',
-      () async {
-    location.failure = const AppFailure(FailureType.locationOff);
-    final viewModel = build();
-    await viewModel.ready;
+  test(
+    'the session cannot start before the teacher location is known',
+    () async {
+      location.failure = const AppFailure(FailureType.locationOff);
+      final viewModel = build();
+      await viewModel.ready;
 
-    expect(viewModel.locationStatus, LocationStatus.failed);
-    expect(viewModel.canStart, isFalse);
-    expect(await viewModel.startSession(), isNull);
-    expect(sessions.sessions, isEmpty);
-  });
+      expect(viewModel.locationStatus, LocationStatus.failed);
+      expect(viewModel.canStart, isFalse);
+      expect(await viewModel.startSession(), isNull);
+      expect(sessions.sessions, isEmpty);
+    },
+  );
 
   test('Quiz mode needs a quiz for the class', () async {
     final withoutQuiz = build();

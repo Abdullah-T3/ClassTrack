@@ -36,11 +36,11 @@ const double _metersPerDegree = 111194.92664455873;
 
 /// A position exactly [meters] north of the teacher.
 LocationFix fixAt(double meters, {bool isMocked = false}) => LocationFix(
-      latitude: teacherFix.latitude + meters / _metersPerDegree,
-      longitude: teacherFix.longitude,
-      accuracy: 5,
-      isMocked: isMocked,
-    );
+  latitude: teacherFix.latitude + meters / _metersPerDegree,
+  longitude: teacherFix.longitude,
+  accuracy: 5,
+  isMocked: isMocked,
+);
 
 /// The fixed "now" used by tests that pass a clock.
 final testNow = DateTime(2026, 12, 14, 10, 0, 30);
@@ -76,7 +76,12 @@ final testQuiz = Quiz(
     for (var i = 0; i < quizQuestionCount; i++)
       QuizQuestion(
         text: 'Question ${i + 1}?',
-        options: ['Option A${i + 1}', 'Option B${i + 1}', 'Option C${i + 1}', 'Option D${i + 1}'],
+        options: [
+          'Option A${i + 1}',
+          'Option B${i + 1}',
+          'Option C${i + 1}',
+          'Option D${i + 1}',
+        ],
         correctIndex: i % 4,
       ),
   ],
@@ -103,6 +108,7 @@ AttendanceRecord testRecord({
   AttendanceStatus status = AttendanceStatus.present,
   double distance = 12,
   int? quizScore,
+  List<int>? answers,
   DateTime? time,
 }) {
   return AttendanceRecord(
@@ -118,5 +124,6 @@ AttendanceRecord testRecord({
     distance: distance,
     accuracy: 5,
     quizScore: quizScore,
+    answers: answers,
   );
 }

@@ -112,9 +112,9 @@ class AttendanceService {
       distance: distance,
       accuracy: fix.accuracy,
       isMocked: fix.isMocked,
-      quizScore: quiz == null || answers == null
-          ? null
-          : calculateScore(answers, quiz.correctAnswers),
+      // No score here: the student's app does not have the answer key. The
+      // teacher's app scores the answers (see DashboardViewModel).
+      quizScore: null,
       answers: answers == null ? null : [for (final a in answers) a ?? -1],
     );
 

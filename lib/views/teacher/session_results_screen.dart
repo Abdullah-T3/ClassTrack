@@ -101,6 +101,9 @@ class SessionResultsScreen extends StatelessWidget {
                                 _ResultRow(
                                   key: ValueKey('row-${rows[i].studentId}'),
                                   row: rows[i],
+                                  score: rows[i].record == null
+                                      ? null
+                                      : vm.scoreFor(rows[i].record!),
                                   running: vm.isRunning,
                                 ),
                               ],
@@ -287,9 +290,17 @@ class _QuizResultsCard extends StatelessWidget {
 }
 
 class _ResultRow extends StatelessWidget {
-  const _ResultRow({super.key, required this.row, required this.running});
+  const _ResultRow({
+    super.key,
+    required this.row,
+    required this.score,
+    required this.running,
+  });
 
   final AttendanceRow row;
+
+  /// Quiz score out of 5, or null.
+  final int? score;
   final bool running;
 
   @override
@@ -310,9 +321,7 @@ class _ResultRow extends StatelessWidget {
       title: row.studentName,
       subtitle: row.studentNumber,
       detail: detail,
-      trailingText: record?.quizScore == null
-          ? null
-          : UiText.scoreOf(record!.quizScore!),
+      trailingText: score == null ? null : UiText.scoreOf(score!),
       trailing: status == null
           ? Text(
               UiText.notYet,

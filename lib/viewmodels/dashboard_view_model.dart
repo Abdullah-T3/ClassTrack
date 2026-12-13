@@ -139,27 +139,43 @@ class DashboardViewModel extends BaseViewModel {
     }).toList();
   }
 
-  // ---- Quiz results (Mode 2, shown after the session closes) ----
+  // ---- Quiz results (Mode 2) ----
 
-  List<AttendanceRecord> get _scored =>
-      _records.where((r) => r.quizScore != null).toList();
+  /// A record's score out of 5. Students submit answers only (they never see
+  /// the answer key), so the score is the saved one or, until it is saved,
+  /// calculated here from the key. Null for records without answers.
+  int? scoreFor(AttendanceRecord record) {
+    if (record.quizScore != null) return record.quizScore;
+    final key = _quiz?.correctAnswers;
+    final answers = record.answers;
+    if (key == null || answers == null) return null;
+    return calculateScore(answers, key);
+  }
 
-  bool get hasQuizResults => _session.isQuiz && _scored.isNotEmpty;
+  List<int> get _scores => [for (final record in _records) ?scoreFor(record)];
+
+  /// Quiz answers that have a score here but not yet in Firestore.
+  bool get _hasUnsavedScores =>
+      _session.isQuiz &&
+      _quiz?.correctAnswers != null &&
+      _records.any(
+        (r) => r.quizScore == null && !r.isAbsent && scoreFor(r) != null,
+      );
+
+  bool get hasQuizResults => _session.isQuiz && _scores.isNotEmpty;
 
   /// Average score out of 5, or null when nobody submitted.
   double? get averageScore {
-    final scored = _scored;
-    if (scored.isEmpty) return null;
-    final sum = scored.fold<int>(0, (total, r) => total + r.quizScore!);
-    return sum / scored.length;
+    final scores = _scores;
+    if (scores.isEmpty) return null;
+    return scores.fold<int>(0, (total, s) => total + s) / scores.length;
   }
 
   /// How many students got 0, 1, 2, 3, 4 and 5 (six values).
   List<int> get scoreDistribution {
     final counts = List<int>.filled(quizQuestionCount + 1, 0);
-    for (final record in _scored) {
-      final score = record.quizScore!.clamp(0, quizQuestionCount);
-      counts[score]++;
+    for (final score in _scores) {
+      counts[score.clamp(0, quizQuestionCount)]++;
     }
     return counts;
   }
@@ -201,8 +217,10 @@ class DashboardViewModel extends BaseViewModel {
     final quizId = _session.quizId;
     if (quizId == null) return;
     try {
-      _quiz = await _quizzes.getQuiz(quizId);
+      // The teacher's copy includes the answer key, used to score answers.
+      _quiz = await _quizzes.getQuizWithAnswers(quizId);
       notifyListeners();
+      unawaited(_finalizeIfNeeded());
     } catch (_) {
       // Scores are stored on the records, so results still show.
     }
@@ -230,10 +248,42 @@ class DashboardViewModel extends BaseViewModel {
     await _finalizeIfNeeded();
   }
 
+  /// Saves the score of every quiz attempt that does not have one yet, so
+  /// students see their score in their history. The answer key must have
+  /// loaded; if it has not, the scores are saved the next time a dashboard
+  /// for this session closes it.
+  Future<void> _saveQuizScores() async {
+    if (!_session.isQuiz || _isSavingScores) return;
+    _isSavingScores = true;
+    try {
+      if (_quiz?.correctAnswers == null) await _loadQuiz();
+      final scores = <String, int>{
+        for (final record in _records)
+          if (record.quizScore == null && !record.isAbsent)
+            record.id: ?scoreFor(record),
+      };
+      if (scores.isNotEmpty) await _attendance.saveQuizScores(scores);
+    } finally {
+      _isSavingScores = false;
+    }
+  }
+
+  bool _isSavingScores = false;
+
   /// After the session ends, write an `absent` record for every enrolled
   /// student without a record, then store the final counts on the session.
   /// Runs once: `closed` is set at the end and checked at the start.
   Future<void> _finalizeIfNeeded() async {
+    if (_session.closed && !isRunning && hasLoaded && _hasUnsavedScores) {
+      // Closed earlier without the scores (for example the answer key had
+      // not loaded yet): save them now that this teacher views the session.
+      try {
+        await _saveQuizScores();
+      } catch (error) {
+        setError(messageFor(error));
+      }
+      return;
+    }
     if (_isFinalizing || _session.closed || isRunning || !hasLoaded) return;
     _isFinalizing = true;
     notifyListeners();
@@ -249,6 +299,7 @@ class DashboardViewModel extends BaseViewModel {
           time: _clock(),
         );
       }
+      await _saveQuizScores();
       final present = presentCount;
       final rejected = rejectedCount;
       final total = totalCount;

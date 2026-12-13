@@ -90,14 +90,17 @@ class QuizQuestion {
   const QuizQuestion({
     required this.text,
     required this.options,
-    required this.correctIndex,
+    this.correctIndex,
   });
 
   final String text;
 
   /// Exactly four options (A to D).
   final List<String> options;
-  final int correctIndex;
+
+  /// The correct option. Only the teacher's app knows it: students load the
+  /// quiz without its answer key, so for them this is null.
+  final int? correctIndex;
 }
 
 class Quiz {
@@ -117,7 +120,29 @@ class Quiz {
   /// Exactly five questions.
   final List<QuizQuestion> questions;
 
-  List<int> get correctAnswers => questions.map((q) => q.correctIndex).toList();
+  /// True when every question carries its correct answer (teacher only).
+  bool get hasAnswerKey => questions.every((q) => q.correctIndex != null);
+
+  /// The answer key, or null when this copy of the quiz has none.
+  List<int>? get correctAnswers => hasAnswerKey
+      ? [for (final question in questions) question.correctIndex!]
+      : null;
+
+  /// A copy with the answer key applied (from `quiz_keys`).
+  Quiz withAnswerKey(List<int> answers) => Quiz(
+    id: id,
+    classId: classId,
+    teacherId: teacherId,
+    title: title,
+    questions: [
+      for (var i = 0; i < questions.length; i++)
+        QuizQuestion(
+          text: questions[i].text,
+          options: questions[i].options,
+          correctIndex: i < answers.length ? answers[i] : null,
+        ),
+    ],
+  );
 }
 
 // ------------------------------------------------------------- location ----

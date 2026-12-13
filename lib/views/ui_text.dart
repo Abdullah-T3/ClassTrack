@@ -232,6 +232,8 @@ abstract final class UiText {
   static const loadingQuiz = 'Loading the quiz…';
   static const backToClass = 'Back to class';
   static const yourAnswer = 'Your answer';
+  static const scorePending =
+      'Your answers are saved. Your score appears here after the session ends.';
   static const correctAnswer = 'Correct answer';
   static const notAnswered = 'Not answered';
   static const review = 'Review';

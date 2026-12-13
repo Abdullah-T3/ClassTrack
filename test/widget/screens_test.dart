@@ -99,35 +99,40 @@ void main() {
     }
 
     testWidgets(
-        'W1: shows "Outside allowed area" when the attempt is rejected',
-        (tester) async {
-      location.fix = fixAt(64); // 64 m from the teacher, radius is 25 m.
-      await pumpPunchIn(tester);
-      expect(find.text('Outside allowed area'), findsNothing);
+      'W1: shows "Outside allowed area" when the attempt is rejected',
+      (tester) async {
+        location.fix = fixAt(64); // 64 m from the teacher, radius is 25 m.
+        await pumpPunchIn(tester);
+        expect(find.text('Outside allowed area'), findsNothing);
 
-      await tester.tap(find.byKey(const Key('punchButton')));
-      await settle(tester);
+        await tester.tap(find.byKey(const Key('punchButton')));
+        await settle(tester);
 
-      expect(find.text('Outside allowed area'), findsOneWidget);
-      expect(
-        attendance.records.values.single.status,
-        AttendanceStatus.rejected,
-      );
-    });
-
-    testWidgets('W2: shows "Attendance recorded" when the attempt is accepted',
-        (tester) async {
-      await pumpPunchIn(tester);
-
-      await tester.tap(find.byKey(const Key('punchButton')));
-      await settle(tester);
-
-      expect(find.text('Attendance recorded'), findsOneWidget);
-      expect(attendance.records.values.single.status, AttendanceStatus.present);
-    });
+        expect(find.text('Outside allowed area'), findsOneWidget);
+        expect(
+          attendance.records.values.single.status,
+          AttendanceStatus.rejected,
+        );
+      },
+    );
 
     testWidgets(
-        'W3: an expired session shows "Session expired" and the button '
+      'W2: shows "Attendance recorded" when the attempt is accepted',
+      (tester) async {
+        await pumpPunchIn(tester);
+
+        await tester.tap(find.byKey(const Key('punchButton')));
+        await settle(tester);
+
+        expect(find.text('Attendance recorded'), findsOneWidget);
+        expect(
+          attendance.records.values.single.status,
+          AttendanceStatus.present,
+        );
+      },
+    );
+
+    testWidgets('W3: an expired session shows "Session expired" and the button '
         'does nothing', (tester) async {
       final expired = testSession(
         startTime: DateTime.now().subtract(const Duration(minutes: 5)),
@@ -146,8 +151,9 @@ void main() {
       expect(attendance.records, isEmpty);
     });
 
-    testWidgets('a second tap shows the result once and saves one record',
-        (tester) async {
+    testWidgets('a second tap shows the result once and saves one record', (
+      tester,
+    ) async {
       await pumpPunchIn(tester);
 
       await tester.tap(find.byKey(const Key('punchButton')));
@@ -162,8 +168,9 @@ void main() {
       expect(find.text('Attendance recorded'), findsOneWidget);
     });
 
-    testWidgets('a refused location permission shows the reason and a button',
-        (tester) async {
+    testWidgets('a refused location permission shows the reason and a button', (
+      tester,
+    ) async {
       location.failure = const AppFailure(FailureType.permissionDenied);
       await pumpPunchIn(tester);
 
@@ -206,37 +213,39 @@ void main() {
     }
 
     testWidgets(
-        'W4: the quiz cannot be submitted until all 5 questions are answered',
-        (tester) async {
-      await pumpQuiz(tester);
+      'W4: the quiz cannot be submitted until all 5 questions are answered',
+      (tester) async {
+        await pumpQuiz(tester);
 
-      // Answer questions 1 to 4 and move to the last one.
-      for (var question = 0; question < 4; question++) {
+        // Answer questions 1 to 4 and move to the last one.
+        for (var question = 0; question < 4; question++) {
+          await tester.tap(find.byKey(const Key('option-0')));
+          await settle(tester);
+          await tester.tap(find.byKey(const Key('quizNextButton')));
+          await settle(tester);
+        }
+
+        // Four of five answered: Submit is there but disabled, with the reason.
+        expect(submitEnabled(tester), isFalse);
+        expect(find.text('Answer all 5 questions to submit'), findsOneWidget);
+        await tester.tap(
+          find.byKey(const Key('submitQuizButton')),
+          warnIfMissed: false,
+        );
+        await settle(tester);
+        expect(attendance.records, isEmpty);
+
+        // Answer the fifth: Submit becomes enabled and the reason disappears.
         await tester.tap(find.byKey(const Key('option-0')));
         await settle(tester);
-        await tester.tap(find.byKey(const Key('quizNextButton')));
-        await settle(tester);
-      }
+        expect(submitEnabled(tester), isTrue);
+        expect(find.text('Answer all 5 questions to submit'), findsNothing);
+      },
+    );
 
-      // Four of five answered: Submit is there but disabled, with the reason.
-      expect(submitEnabled(tester), isFalse);
-      expect(find.text('Answer all 5 questions to submit'), findsOneWidget);
-      await tester.tap(
-        find.byKey(const Key('submitQuizButton')),
-        warnIfMissed: false,
-      );
-      await settle(tester);
-      expect(attendance.records, isEmpty);
-
-      // Answer the fifth: Submit becomes enabled and the reason disappears.
-      await tester.tap(find.byKey(const Key('option-0')));
-      await settle(tester);
-      expect(submitEnabled(tester), isTrue);
-      expect(find.text('Answer all 5 questions to submit'), findsNothing);
-    });
-
-    testWidgets('submitting all five answers saves the score out of 5',
-        (tester) async {
+    testWidgets('submitting all five answers saves them, score pending', (
+      tester,
+    ) async {
       await pumpQuiz(tester);
       for (var question = 0; question < 5; question++) {
         await tester.tap(find.byKey(const Key('option-0')));
@@ -255,9 +264,10 @@ void main() {
 
       final record = attendance.records.values.single;
       expect(record.status, AttendanceStatus.present);
-      // The key is [0, 1, 2, 3, 0]; answering option 0 everywhere scores 2.
-      expect(record.quizScore, 2);
+      // The phone has no answer key: answers are saved, the score is not.
+      expect(record.quizScore, isNull);
       expect(record.answers, [0, 0, 0, 0, 0]);
+      expect(find.byKey(const Key('scorePendingText')), findsOneWidget);
     });
   });
 
@@ -265,29 +275,31 @@ void main() {
 
   group('Sign in screen', () {
     testWidgets(
-        'W5: empty fields show validation messages and nothing is sent',
-        (tester) async {
-      final auth = FakeAuthRepository();
-      await pumpScreen(
-        tester,
-        providers: [
-          ChangeNotifierProvider<AuthViewModel>(
-            create: (_) => AuthViewModel(auth, FakeSecureStorageRepository()),
-          ),
-        ],
-        child: const SignInScreen(),
-      );
+      'W5: empty fields show validation messages and nothing is sent',
+      (tester) async {
+        final auth = FakeAuthRepository();
+        await pumpScreen(
+          tester,
+          providers: [
+            ChangeNotifierProvider<AuthViewModel>(
+              create: (_) => AuthViewModel(auth, FakeSecureStorageRepository()),
+            ),
+          ],
+          child: const SignInScreen(),
+        );
 
-      await tester.tap(find.byKey(const Key('signInButton')));
-      await settle(tester);
+        await tester.tap(find.byKey(const Key('signInButton')));
+        await settle(tester);
 
-      expect(find.text('Enter your email'), findsOneWidget);
-      expect(find.text('Enter your password'), findsOneWidget);
-      expect(auth.signInCalls, 0);
-    });
+        expect(find.text('Enter your email'), findsOneWidget);
+        expect(find.text('Enter your password'), findsOneWidget);
+        expect(auth.signInCalls, 0);
+      },
+    );
 
-    testWidgets('wrong credentials show "Wrong email or password"',
-        (tester) async {
+    testWidgets('wrong credentials show "Wrong email or password"', (
+      tester,
+    ) async {
       final auth = FakeAuthRepository()..account = testStudent;
       await pumpScreen(
         tester,
@@ -321,8 +333,9 @@ void main() {
   // --------------------------------------------------- Teacher dashboard ----
 
   group('Teacher live dashboard', () {
-    testWidgets('W6: shows each student from the stream and the counters',
-        (tester) async {
+    testWidgets('W6: shows each student from the stream and the counters', (
+      tester,
+    ) async {
       final session = liveSession();
       final sessions = FakeSessionRepository()..seed(session);
       final attendance = FakeAttendanceRepository();
@@ -396,9 +409,7 @@ void main() {
         MultiProvider(
           providers: [
             Provider<ClassRepository>(create: (_) => FakeClassRepository()),
-            Provider<SessionRepository>(
-              create: (_) => FakeSessionRepository(),
-            ),
+            Provider<SessionRepository>(create: (_) => FakeSessionRepository()),
             Provider<AttendanceRepository>(
               create: (_) => FakeAttendanceRepository(),
             ),

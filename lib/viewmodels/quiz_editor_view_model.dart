@@ -62,7 +62,7 @@ class QuizEditorViewModel extends BaseViewModel {
   Future<void> load() async {
     setLoading(true);
     try {
-      final quiz = await _quizzes.getQuizForClass(classRoom.id);
+      final quiz = await _quizzes.getQuizWithAnswers(classRoom.id);
       if (quiz != null) {
         _title = quiz.title;
         _questions = [

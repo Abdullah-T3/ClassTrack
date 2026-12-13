@@ -43,28 +43,30 @@ void main() {
     expect(viewModel.answeredCount, 0);
   });
 
-  test('U11: SUBMIT is disabled with four answers and enabled with five',
-      () async {
-    final viewModel = build();
-    await viewModel.ready;
+  test(
+    'U11: SUBMIT is disabled with four answers and enabled with five',
+    () async {
+      final viewModel = build();
+      await viewModel.ready;
 
-    for (var question = 0; question < 4; question++) {
-      viewModel.selectAnswer(question, 0);
-    }
-    expect(viewModel.answeredCount, 4);
-    expect(viewModel.canSubmit, isFalse);
-    expect(viewModel.submitHint, AppStrings.answerAll);
+      for (var question = 0; question < 4; question++) {
+        viewModel.selectAnswer(question, 0);
+      }
+      expect(viewModel.answeredCount, 4);
+      expect(viewModel.canSubmit, isFalse);
+      expect(viewModel.submitHint, AppStrings.answerAll);
 
-    // Submitting now must do nothing.
-    await viewModel.submit();
-    expect(attendance.records, isEmpty);
+      // Submitting now must do nothing.
+      await viewModel.submit();
+      expect(attendance.records, isEmpty);
 
-    viewModel.selectAnswer(4, 0);
-    expect(viewModel.canSubmit, isTrue);
-    expect(viewModel.submitHint, isNull);
-  });
+      viewModel.selectAnswer(4, 0);
+      expect(viewModel.canSubmit, isTrue);
+      expect(viewModel.submitHint, isNull);
+    },
+  );
 
-  test('submitting inside the radius saves present with the score', () async {
+  test('submitting inside the radius saves present with the answers', () async {
     final viewModel = build();
     await viewModel.ready;
     // Key is [0, 1, 2, 3, 0]; these answers get 4 right.
@@ -76,44 +78,53 @@ void main() {
     await viewModel.submit();
 
     expect(viewModel.status, QuizStatus.submitted);
-    expect(viewModel.score, 4);
+    // No score yet: it is marked by the teacher's app after the session.
+    expect(viewModel.score, isNull);
     final record = attendance.records.values.single;
     expect(record.status, AttendanceStatus.present);
-    expect(record.quizScore, 4);
+    expect(record.quizScore, isNull);
+    expect(record.answers, answers);
   });
 
-  test('submitting outside the radius is rejected but keeps the score',
-      () async {
-    location.fix = fixAt(80);
-    final viewModel = build();
-    await viewModel.ready;
-    for (var question = 0; question < 5; question++) {
-      viewModel.selectAnswer(question, question % 4);
-    }
+  test(
+    'submitting outside the radius is rejected but keeps the answers',
+    () async {
+      location.fix = fixAt(80);
+      final viewModel = build();
+      await viewModel.ready;
+      for (var question = 0; question < 5; question++) {
+        viewModel.selectAnswer(question, question % 4);
+      }
 
-    await viewModel.submit();
+      await viewModel.submit();
 
-    expect(viewModel.status, QuizStatus.rejectedOutside);
-    expect(viewModel.statusMessage, AppStrings.outsideAllowedArea);
-    expect(attendance.records.values.single.status, AttendanceStatus.rejected);
-    expect(viewModel.score, 5);
-  });
+      expect(viewModel.status, QuizStatus.rejectedOutside);
+      expect(viewModel.statusMessage, AppStrings.outsideAllowedArea);
+      expect(
+        attendance.records.values.single.status,
+        AttendanceStatus.rejected,
+      );
+      expect(attendance.records.values.single.answers, [0, 1, 2, 3, 0]);
+    },
+  );
 
-  test('when the countdown ends the quiz locks and cannot be submitted',
-      () async {
-    final viewModel = build();
-    await viewModel.ready;
-    for (var question = 0; question < 5; question++) {
-      viewModel.selectAnswer(question, 0);
-    }
+  test(
+    'when the countdown ends the quiz locks and cannot be submitted',
+    () async {
+      final viewModel = build();
+      await viewModel.ready;
+      for (var question = 0; question < 5; question++) {
+        viewModel.selectAnswer(question, 0);
+      }
 
-    viewModel.onTimerFinished();
+      viewModel.onTimerFinished();
 
-    expect(viewModel.status, QuizStatus.expired);
-    expect(viewModel.canSubmit, isFalse);
-    await viewModel.submit();
-    expect(attendance.records, isEmpty);
-  });
+      expect(viewModel.status, QuizStatus.expired);
+      expect(viewModel.canSubmit, isFalse);
+      await viewModel.submit();
+      expect(attendance.records, isEmpty);
+    },
+  );
 
   test('next and back move between the five questions only', () async {
     final viewModel = build();

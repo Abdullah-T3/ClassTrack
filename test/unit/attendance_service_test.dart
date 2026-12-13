@@ -16,11 +16,7 @@ void main() {
   setUp(() {
     attendance = FakeAttendanceRepository();
     connectivity = FakeConnectivityRepository();
-    service = AttendanceService(
-      attendance,
-      connectivity,
-      clock: () => testNow,
-    );
+    service = AttendanceService(attendance, connectivity, clock: () => testNow);
   });
 
   test('an attempt inside the radius saves one present record', () async {
@@ -116,31 +112,30 @@ void main() {
         fix: fixAt(12),
       ),
       throwsA(
-        isA<AppFailure>().having(
-          (f) => f.type,
-          'type',
-          FailureType.noInternet,
-        ),
+        isA<AppFailure>().having((f) => f.type, 'type', FailureType.noInternet),
       ),
     );
     expect(attendance.submitCalls, 0);
   });
 
-  test('the backend refusing a duplicate is reported as already recorded',
-      () async {
-    attendance.submitFailure = const AppFailure(FailureType.alreadyRecorded);
+  test(
+    'the backend refusing a duplicate is reported as already recorded',
+    () async {
+      attendance.submitFailure = const AppFailure(FailureType.alreadyRecorded);
 
-    final outcome = await service.submitAttempt(
-      session: testSession(),
-      student: testStudent,
-      fix: fixAt(12),
-    );
+      final outcome = await service.submitAttempt(
+        session: testSession(),
+        student: testStudent,
+        fix: fixAt(12),
+      );
 
-    expect(outcome.result, AttemptResult.alreadyRecorded);
-  });
+      expect(outcome.result, AttemptResult.alreadyRecorded);
+    },
+  );
 
-  test('Mode 2: the score out of 5 is calculated and saved', () async {
-    // The answer key of testQuiz is [0, 1, 2, 3, 0]; three answers match.
+  test('Mode 2: the answers are saved without a score', () async {
+    // The student's phone has no answer key, so it must not score the quiz;
+    // the teacher's app does that after the session.
     final outcome = await service.submitAttempt(
       session: testSession(mode: SessionMode.quiz),
       student: testStudent,
@@ -150,7 +145,7 @@ void main() {
     );
 
     expect(outcome.result, AttemptResult.accepted);
-    expect(outcome.record!.quizScore, 3);
+    expect(outcome.record!.quizScore, isNull);
     expect(outcome.record!.answers, [0, 1, 2, 0, 1]);
   });
 }

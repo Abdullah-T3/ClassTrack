@@ -118,9 +118,16 @@ class LiveDashboardScreen extends StatelessWidget {
 }
 
 class _LiveRow extends StatelessWidget {
-  const _LiveRow({required this.record, required this.hideScore});
+  const _LiveRow({
+    required this.record,
+    required this.score,
+    required this.hideScore,
+  });
 
   final AttendanceRecord record;
+
+  /// Quiz score out of 5, or null (Mode 1, or no answer key loaded).
+  final int? score;
 
   /// Quiz mode while the session runs: show "Submitted" without the score.
   final bool hideScore;
@@ -155,9 +162,7 @@ class _LiveRow extends StatelessWidget {
       subtitle: record.studentNumber,
       detail: detail,
       detailColor: record.isRejected ? status.danger : null,
-      trailingText: !hideScore && record.quizScore != null
-          ? UiText.scoreOf(record.quizScore!)
-          : null,
+      trailingText: !hideScore && score != null ? UiText.scoreOf(score!) : null,
       trailing: chip,
     );
   }
@@ -364,6 +369,7 @@ class _LiveList extends StatelessWidget {
                 key: ValueKey('record-${record.studentId}'),
                 child: _LiveRow(
                   record: record,
+                  score: vm.scoreFor(record),
                   hideScore: running && session.isQuiz,
                 ),
               ),

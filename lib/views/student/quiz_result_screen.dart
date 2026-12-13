@@ -29,7 +29,7 @@ class QuizResultView extends StatelessWidget {
     final scheme = theme.colorScheme;
     final status = context.statusColors;
 
-    final score = vm.score ?? 0;
+    final score = vm.score;
     final rejected =
         vm.status == QuizStatus.rejectedOutside ||
         (record?.isRejected ?? false);
@@ -51,16 +51,28 @@ class QuizResultView extends StatelessWidget {
               const SizedBox(height: AppSpacing.lg),
 
               // ---- Score ----
-              Center(
-                child: ScoreRing(
-                  key: const Key('quizScoreRing'),
-                  fraction: score / quizQuestionCount,
-                  color: rejected ? status.neutral : scheme.primary,
-                  // The number counts up together with the ring.
-                  labelBuilder: (t) =>
-                      '${(t * quizQuestionCount).round()} / $quizQuestionCount',
+              // The phone has no answer key, so the score is known only once
+              // the teacher's app has marked the answers after the session.
+              if (score != null)
+                Center(
+                  child: ScoreRing(
+                    key: const Key('quizScoreRing'),
+                    fraction: score / quizQuestionCount,
+                    color: rejected ? status.neutral : scheme.primary,
+                    // The number counts up together with the ring.
+                    labelBuilder: (t) =>
+                        '${(t * quizQuestionCount).round()} / $quizQuestionCount',
+                  ),
+                )
+              else
+                Text(
+                  UiText.scorePending,
+                  key: const Key('scorePendingText'),
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
                 ),
-              ),
               const SizedBox(height: AppSpacing.md),
               if (record != null)
                 Center(
@@ -138,7 +150,10 @@ class _ReviewCard extends StatelessWidget {
     final scheme = theme.colorScheme;
     final status = context.statusColors;
     final answer = this.answer;
-    final correct = answer != null && answer == question.correctIndex;
+    // Students never receive the answer key, so normally this is null and
+    // the card shows only the chosen answer.
+    final key = question.correctIndex;
+    final correct = key != null && answer != null && answer == key;
 
     Widget line(IconData icon, Color color, String label, String text) => Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -177,18 +192,26 @@ class _ReviewCard extends StatelessWidget {
             Text(question.text, style: theme.textTheme.titleSmall),
             const SizedBox(height: AppSpacing.md),
             line(
-              correct ? Icons.check_circle : Icons.cancel,
-              correct ? status.success : status.danger,
+              key == null
+                  ? Icons.radio_button_checked
+                  : correct
+                  ? Icons.check_circle
+                  : Icons.cancel,
+              key == null
+                  ? scheme.onSurfaceVariant
+                  : correct
+                  ? status.success
+                  : status.danger,
               UiText.yourAnswer,
               answer == null ? UiText.notAnswered : _optionText(answer),
             ),
-            if (!correct) ...[
+            if (key != null && !correct) ...[
               const SizedBox(height: AppSpacing.sm),
               line(
                 Icons.check_circle_outline,
                 status.success,
                 UiText.correctAnswer,
-                _optionText(question.correctIndex),
+                _optionText(key),
               ),
             ],
           ],

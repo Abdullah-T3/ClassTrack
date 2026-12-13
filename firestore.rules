@@ -128,12 +128,37 @@ service cloud.firestore {
         && (teaches(quizId) || isEnrolled(quizId, uid()));
       allow list: if false;
 
+      // Questions only: no question may carry its correct answer, because
+      // enrolled students can read this document.
       allow create, update: if signedIn()
         && teaches(quizId)
         && request.resource.data.classId == quizId
         && request.resource.data.teacherId == uid()
         && request.resource.data.questions is list
-        && request.resource.data.questions.size() == 5;
+        && request.resource.data.questions.size() == 5
+        && request.resource.data.questions[0].keys().hasOnly(['text', 'options'])
+        && request.resource.data.questions[1].keys().hasOnly(['text', 'options'])
+        && request.resource.data.questions[2].keys().hasOnly(['text', 'options'])
+        && request.resource.data.questions[3].keys().hasOnly(['text', 'options'])
+        && request.resource.data.questions[4].keys().hasOnly(['text', 'options']);
+
+      allow delete: if false;
+    }
+
+    // ----------------------------------------------------- quiz_keys ----
+
+    // The correct answers, kept apart from the questions. Only the class
+    // teacher can read or write them; students never can.
+    match /quiz_keys/{quizId} {
+      allow get: if signedIn() && teaches(quizId);
+      allow list: if false;
+
+      allow create, update: if signedIn()
+        && teaches(quizId)
+        && request.resource.data.classId == quizId
+        && request.resource.data.teacherId == uid()
+        && request.resource.data.answers is list
+        && request.resource.data.answers.size() == 5;
 
       allow delete: if false;
     }
@@ -141,8 +166,12 @@ service cloud.firestore {
     // -------------------------------------------- attendance_sessions ----
 
     match /attendance_sessions/{sessionId} {
-      // Every signed-in user can see that a session is active.
-      allow read: if signedIn();
+      // Only the class teacher and enrolled students can see a session (it
+      // holds the teacher's location). The app queries sessions one class
+      // at a time, so Firestore can check this rule for queries too.
+      allow read: if signedIn()
+        && (teaches(resource.data.classId)
+            || isEnrolled(resource.data.classId, uid()));
 
       // Only the class teacher starts a session, it lasts exactly 2 minutes,
       // and its start time must be close to the server's clock.
@@ -176,7 +205,7 @@ service cloud.firestore {
 
     // Record documents are named "{sessionId}_{studentUid}". Because the ID
     // is fixed, a second attempt is an UPDATE of the same document, and
-    // updates are never allowed: one record per student per session.
+    // students can never update a record: one record per student per session.
     match /attendance_records/{recordId} {
 
       // A student's own attempt (Mode 1 or Mode 2).
@@ -197,13 +226,36 @@ service cloud.firestore {
           // 1 m of slack absorbs rounding differences with the app's formula.
           && (data.status == 'rejected'
               || data.location.distance(session.location) <= session.radius + 1)
-          // Mode 2 must carry five answers and a score from 0 to 5.
+          // A student never sets a score: the phone has no answer key.
+          && (!('quizScore' in data) || data.quizScore == null)
+          // Mode 2 must carry five answers.
           && (session.mode != 'quiz'
-              || (data.quizScore is int
-                  && data.quizScore >= 0
-                  && data.quizScore <= 5
-                  && data.answers is list
-                  && data.answers.size() == 5));
+              || (data.answers is list && data.answers.size() == 5));
+      }
+
+      // 1 point when answer i matches the key, else 0.
+      function point(answers, key, i) {
+        return answers[i] == key[i] ? 1 : 0;
+      }
+
+      // After a quiz session ends, its teacher's app stores each score. The
+      // rules recount it from the saved answers and the answer key, so a
+      // wrong score cannot be stored.
+      function isValidScore() {
+        let session = sessionDoc(resource.data.sessionId);
+        let key = get(/databases/$(database)/documents/quiz_keys/$(session.classId)).data.answers;
+        let answers = resource.data.answers;
+        return resource.data.teacherId == uid()
+          && session.mode == 'quiz'
+          && request.time >= session.expiryTime
+          && resource.data.status != 'absent'
+          && resource.data.get('quizScore', null) == null
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['quizScore'])
+          && answers is list && answers.size() == 5
+          && request.resource.data.quizScore
+               == point(answers, key, 0) + point(answers, key, 1)
+                  + point(answers, key, 2) + point(answers, key, 3)
+                  + point(answers, key, 4);
       }
 
       // After a session ends, its teacher marks the remaining enrolled
@@ -230,7 +282,9 @@ service cloud.firestore {
 
       allow create: if signedIn() && (isValidAttempt() || isValidAbsence());
 
-      allow update, delete: if false;
+      // The only update: the teacher storing a quiz score (see above).
+      allow update: if signedIn() && isValidScore();
+      allow delete: if false;
     }
   }
 }

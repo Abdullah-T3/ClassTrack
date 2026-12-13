@@ -96,13 +96,13 @@ void main() {
     });
 
     DashboardViewModel build() => DashboardViewModel(
-          sessions,
-          attendance,
-          classes,
-          FakeQuizRepository(),
-          session: testSession(),
-          clock: () => now,
-        );
+      sessions,
+      attendance,
+      classes,
+      FakeQuizRepository(),
+      session: testSession(),
+      clock: () => now,
+    );
 
     test('the counters follow the stream as students punch in', () async {
       final viewModel = build();
@@ -130,8 +130,7 @@ void main() {
       viewModel.dispose();
     });
 
-    test('after expiry the missing students are marked absent once',
-        () async {
+    test('after expiry the missing students are marked absent once', () async {
       final viewModel = build();
       attendance.seed(testRecord(studentId: 's1', name: 'Amal'));
       await pumpEventQueue();
@@ -144,8 +143,9 @@ void main() {
       expect(viewModel.session.closed, isTrue);
       expect(viewModel.session.presentCount, 1);
       expect(viewModel.session.totalCount, 3);
-      final absent =
-          attendance.records.values.where((r) => r.isAbsent).toList();
+      final absent = attendance.records.values
+          .where((r) => r.isAbsent)
+          .toList();
       expect(absent.map((r) => r.studentId), containsAll(['s2', 's3']));
       expect(attendance.records, hasLength(3));
 
@@ -155,37 +155,132 @@ void main() {
     });
   });
 
-  group('QuizEditorViewModel', () {
-    test('saving is allowed only when all five questions are complete',
-        () async {
-      final quizzes = FakeQuizRepository();
-      final viewModel = QuizEditorViewModel(quizzes, classRoom: testClass);
+  group('DashboardViewModel (quiz scoring)', () {
+    late FakeAttendanceRepository attendance;
+    late FakeQuizRepository quizzes;
+    var now = testNow;
+
+    setUp(() {
+      now = testNow;
+      attendance = FakeAttendanceRepository();
+      quizzes = FakeQuizRepository()..quizzes[testQuiz.id] = testQuiz;
+    });
+
+    DashboardViewModel build() => DashboardViewModel(
+      FakeSessionRepository()..seed(testSession(mode: SessionMode.quiz)),
+      attendance,
+      FakeClassRepository()
+        ..seedClass(testClass)
+        ..seedEnrollment(testEnrollment(studentId: 's1', name: 'Amal'))
+        ..seedEnrollment(testEnrollment(studentId: 's2', name: 'Basel')),
+      quizzes,
+      session: testSession(mode: SessionMode.quiz),
+      clock: () => now,
+    );
+
+    test('the teacher scores answers from the answer key', () async {
+      final viewModel = build();
+      // Key is [0, 1, 2, 3, 0].
+      attendance.seed(
+        testRecord(studentId: 's1', name: 'Amal', answers: [0, 1, 2, 3, 0]),
+      );
+      attendance.seed(
+        testRecord(studentId: 's2', name: 'Basel', answers: [0, 0, 0, 0, 0]),
+      );
       await pumpEventQueue();
 
-      viewModel.setTitle('Lecture 4');
-      for (var q = 0; q < 4; q++) {
-        viewModel.setQuestionText(q, 'Question $q');
-        for (var o = 0; o < 4; o++) {
-          viewModel.setOption(q, o, 'Option $o');
-        }
-        viewModel.setCorrect(q, 1);
-      }
-      expect(viewModel.completeCount, 4);
-      expect(viewModel.canSave, isFalse);
-      expect(await viewModel.save(), isFalse);
-      expect(quizzes.saveCalls, 0);
-
-      viewModel.setQuestionText(4, 'Question 4');
-      for (var o = 0; o < 4; o++) {
-        viewModel.setOption(4, o, 'Option $o');
-      }
-      viewModel.setCorrect(4, 3);
-
-      expect(viewModel.canSave, isTrue);
-      expect(await viewModel.save(), isTrue);
-      expect(quizzes.quizzes[testClass.id]!.questions, hasLength(5));
-      expect(viewModel.hasUnsavedChanges, isFalse);
+      final records = {for (final r in viewModel.liveRecords) r.studentId: r};
+      expect(viewModel.scoreFor(records['s1']!), 5);
+      expect(viewModel.scoreFor(records['s2']!), 2);
+      expect(viewModel.averageScore, 3.5);
+      viewModel.dispose();
     });
+
+    test('when the session ends the scores are saved once', () async {
+      final viewModel = build();
+      attendance.seed(
+        testRecord(studentId: 's1', name: 'Amal', answers: [0, 1, 2, 0, 0]),
+      );
+      await pumpEventQueue();
+
+      now = testNow.add(const Duration(minutes: 5));
+      await viewModel.onTimerFinished();
+      await pumpEventQueue();
+
+      expect(attendance.savedScores, {'session1_s1': 4});
+      expect(attendance.records['session1_s1']!.quizScore, 4);
+      // Basel never answered: absent, with no score.
+      expect(attendance.records['session1_s2']!.isAbsent, isTrue);
+      expect(attendance.records['session1_s2']!.quizScore, isNull);
+      viewModel.dispose();
+    });
+
+    test('opening a closed session saves scores that were missed', () async {
+      // The session was closed earlier without scores (e.g. the key had not
+      // loaded); viewing its results must save them.
+      final closed = testSession(mode: SessionMode.quiz).copyWith(closed: true);
+      attendance.seed(
+        testRecord(studentId: 's1', name: 'Amal', answers: [0, 1, 2, 3, 3]),
+      );
+      now = testNow.add(const Duration(minutes: 10));
+      final viewModel = DashboardViewModel(
+        FakeSessionRepository()..seed(closed),
+        attendance,
+        FakeClassRepository()
+          ..seedClass(testClass)
+          ..seedEnrollment(testEnrollment(studentId: 's1', name: 'Amal')),
+        quizzes,
+        session: closed,
+        clock: () => now,
+      );
+      await pumpEventQueue();
+
+      expect(attendance.savedScores, {'session1_s1': 4});
+      viewModel.dispose();
+    });
+
+    test('students load the quiz without the answer key', () async {
+      final forStudent = await quizzes.getQuiz(testQuiz.id);
+      final forTeacher = await quizzes.getQuizWithAnswers(testQuiz.id);
+      expect(forStudent!.hasAnswerKey, isFalse);
+      expect(forStudent.correctAnswers, isNull);
+      expect(forTeacher!.correctAnswers, [0, 1, 2, 3, 0]);
+    });
+  });
+
+  group('QuizEditorViewModel', () {
+    test(
+      'saving is allowed only when all five questions are complete',
+      () async {
+        final quizzes = FakeQuizRepository();
+        final viewModel = QuizEditorViewModel(quizzes, classRoom: testClass);
+        await pumpEventQueue();
+
+        viewModel.setTitle('Lecture 4');
+        for (var q = 0; q < 4; q++) {
+          viewModel.setQuestionText(q, 'Question $q');
+          for (var o = 0; o < 4; o++) {
+            viewModel.setOption(q, o, 'Option $o');
+          }
+          viewModel.setCorrect(q, 1);
+        }
+        expect(viewModel.completeCount, 4);
+        expect(viewModel.canSave, isFalse);
+        expect(await viewModel.save(), isFalse);
+        expect(quizzes.saveCalls, 0);
+
+        viewModel.setQuestionText(4, 'Question 4');
+        for (var o = 0; o < 4; o++) {
+          viewModel.setOption(4, o, 'Option $o');
+        }
+        viewModel.setCorrect(4, 3);
+
+        expect(viewModel.canSave, isTrue);
+        expect(await viewModel.save(), isTrue);
+        expect(quizzes.quizzes[testClass.id]!.questions, hasLength(5));
+        expect(viewModel.hasUnsavedChanges, isFalse);
+      },
+    );
   });
 
   group('AuthViewModel', () {
