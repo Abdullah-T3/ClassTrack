@@ -27,7 +27,29 @@ class SessionResultsScreen extends StatelessWidget {
     final error = vm.errorMessage;
 
     return Scaffold(
-      appBar: AppBar(title: const Text(UiText.sessionResults)),
+      appBar: AppBar(
+        title: const Text(UiText.sessionResults),
+        actions: [
+          if (vm.canExport)
+            Padding(
+              padding: const EdgeInsets.only(right: AppSpacing.xs),
+              child: vm.isExporting
+                  ? const Padding(
+                      padding: EdgeInsets.all(14),
+                      child: SizedBox.square(
+                        dimension: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                    )
+                  : IconButton(
+                      key: const Key('exportCsvButton'),
+                      tooltip: UiText.exportCsv,
+                      icon: const Icon(Icons.ios_share_rounded),
+                      onPressed: vm.exportCsv,
+                    ),
+            ),
+        ],
+      ),
       body: SafeArea(
         child: !vm.hasLoaded
             ? const Center(child: CircularProgressIndicator())

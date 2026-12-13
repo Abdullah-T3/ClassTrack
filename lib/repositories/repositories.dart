@@ -161,6 +161,20 @@ abstract class AttendanceRepository {
   });
 }
 
+// ---------------------------------------------------------------- share ----
+
+/// Hands a file to another app (email, Drive, WhatsApp...) through the
+/// phone's share sheet.
+abstract class ShareRepository {
+  /// Returns false when the user closed the sheet without sharing.
+  Future<bool> shareTextFile({
+    required String fileName,
+    required String mimeType,
+    required String content,
+    String? subject,
+  });
+}
+
 // ------------------------------------------------------------- location ----
 
 abstract class LocationRepository {

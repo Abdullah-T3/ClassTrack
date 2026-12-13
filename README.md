@@ -18,6 +18,8 @@ quiz (Mode 2). Each student gets one record per session: present, rejected
 - Teacher override after a session: change a student's status by hand
   (for example when their GPS failed) with a required reason; the original
   status is kept and the student sees the reason
+- CSV export of a session's results through the share sheet (UTF-8,
+  Excel-friendly, with protection against spreadsheet formula injection)
 - Live teacher dashboard (real-time Firestore streams), session results and
   student attendance history
 - Backend validation in Firestore Security Rules: enrolment, time window

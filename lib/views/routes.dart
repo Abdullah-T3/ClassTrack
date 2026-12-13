@@ -168,6 +168,7 @@ abstract final class AppRoutes {
       context.read<ClassRepository>(),
       context.read<QuizRepository>(),
       session: session,
+      share: context.read<ShareRepository>(),
       clock: context.read<ServerClock?>()?.now,
     );
   }

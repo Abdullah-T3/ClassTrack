@@ -342,6 +342,50 @@ void main() {
     });
   });
 
+  group('DashboardViewModel (CSV export)', () {
+    test('exports every student, sorted, only after the session', () async {
+      var now = testNow;
+      final attendance = FakeAttendanceRepository();
+      final share = FakeShareRepository();
+      final viewModel = DashboardViewModel(
+        FakeSessionRepository()..seed(testSession()),
+        attendance,
+        FakeClassRepository()
+          ..seedClass(testClass)
+          ..seedEnrollment(testEnrollment(studentId: 's2', name: 'Basel'))
+          ..seedEnrollment(testEnrollment(studentId: 's1', name: 'Amal')),
+        FakeQuizRepository(),
+        session: testSession(),
+        share: share,
+        clock: () => now,
+      );
+      attendance.seed(testRecord(studentId: 's2', name: 'Basel'));
+      await pumpEventQueue();
+
+      // While the session runs there is nothing final to export.
+      expect(viewModel.canExport, isFalse);
+      expect(await viewModel.exportCsv(), isFalse);
+
+      now = testNow.add(const Duration(minutes: 5));
+      await viewModel.onTimerFinished();
+      await pumpEventQueue();
+      viewModel.setFilter(AttendanceStatus.present);
+
+      expect(viewModel.canExport, isTrue);
+      expect(await viewModel.exportCsv(), isTrue);
+      final file = share.shared.single;
+      expect(file.mimeType, 'text/csv');
+      expect(file.fileName, endsWith('.csv'));
+      final lines = file.content.trimRight().split('\r\n');
+      // The filter on screen does not limit the export.
+      expect(lines[lines.length - 2], startsWith('Amal,'));
+      expect(lines[lines.length - 2], contains(',Absent,'));
+      expect(lines.last, startsWith('Basel,'));
+      expect(lines.last, contains(',Present,'));
+      viewModel.dispose();
+    });
+  });
+
   group('QuizEditorViewModel', () {
     test(
       'saving is allowed only when all five questions are complete',

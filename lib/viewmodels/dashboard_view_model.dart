@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../core/attendance_csv.dart';
 import '../core/attendance_logic.dart';
 import '../models/models.dart';
 import '../repositories/repositories.dart';
@@ -37,8 +38,10 @@ class DashboardViewModel extends BaseViewModel {
     this._classes,
     this._quizzes, {
     required AttendanceSession session,
+    ShareRepository? share,
     Clock? clock,
   }) : _session = session,
+       _share = share,
        _clock = clock ?? DateTime.now {
     _listen();
     _loadQuiz();
@@ -48,6 +51,7 @@ class DashboardViewModel extends BaseViewModel {
   final AttendanceRepository _attendance;
   final ClassRepository _classes;
   final QuizRepository _quizzes;
+  final ShareRepository? _share;
   final Clock _clock;
 
   StreamSubscription<AttendanceSession?>? _sessionSub;
@@ -107,6 +111,17 @@ class DashboardViewModel extends BaseViewModel {
   /// Every enrolled student with their status, for the results screen.
   /// Students who attempted come first (newest first), then the rest by name.
   List<AttendanceRow> get rows {
+    final all = _allRows;
+    if (_filter == null) return all;
+    return all.where((row) {
+      // After the session, a student without a record counts as absent.
+      final status = row.status ?? (isRunning ? null : AttendanceStatus.absent);
+      return status == _filter;
+    }).toList();
+  }
+
+  /// Every enrolled student, ignoring the filter.
+  List<AttendanceRow> get _allRows {
     final byStudent = {for (final r in _records) r.studentId: r};
     final result = <AttendanceRow>[];
     for (final record in _records) {
@@ -131,12 +146,7 @@ class DashboardViewModel extends BaseViewModel {
         ),
       );
     }
-    if (_filter == null) return result;
-    return result.where((row) {
-      // After the session, a student without a record counts as absent.
-      final status = row.status ?? (isRunning ? null : AttendanceStatus.absent);
-      return status == _filter;
-    }).toList();
+    return result;
   }
 
   // ---- Quiz results (Mode 2) ----
@@ -319,6 +329,54 @@ class DashboardViewModel extends BaseViewModel {
       return false;
     } finally {
       setLoading(false);
+    }
+  }
+
+  // ---- Export ----
+
+  bool _isExporting = false;
+
+  /// True while the CSV file is being prepared and shared.
+  bool get isExporting => _isExporting;
+
+  /// The results can be exported once the session is over and saved.
+  bool get canExport => _share != null && canChangeStatuses;
+
+  /// Every enrolled student with their final status, for the CSV file.
+  /// Sorted by name, whatever filter is on screen.
+  List<AttendanceExportRow> get exportRows => [
+    for (final row
+        in _allRows.toList()
+          ..sort((a, b) => a.studentName.compareTo(b.studentName)))
+      AttendanceExportRow(
+        studentName: row.studentName,
+        studentNumber: row.studentNumber,
+        status: row.status ?? AttendanceStatus.absent,
+        record: row.record,
+        score: scoreForRow(row),
+      ),
+  ];
+
+  /// Builds the CSV file of this session and opens the share sheet.
+  /// Returns true when the file was shared.
+  Future<bool> exportCsv() async {
+    final share = _share;
+    if (share == null || !canExport || _isExporting) return false;
+    _isExporting = true;
+    setError(null);
+    try {
+      return await share.shareTextFile(
+        fileName: AttendanceCsv.fileName(_session),
+        mimeType: 'text/csv',
+        content: AttendanceCsv.build(_session, exportRows),
+        subject: '${_session.className} attendance',
+      );
+    } catch (error) {
+      setError(messageFor(error));
+      return false;
+    } finally {
+      _isExporting = false;
+      notifyListeners();
     }
   }
 

@@ -275,6 +275,26 @@ class FakeSessionRepository implements SessionRepository {
   }
 }
 
+// ---------------------------------------------------------------- share ----
+
+class FakeShareRepository implements ShareRepository {
+  final List<({String fileName, String mimeType, String content})> shared = [];
+
+  /// What [shareTextFile] returns (false = the user closed the sheet).
+  bool result = true;
+
+  @override
+  Future<bool> shareTextFile({
+    required String fileName,
+    required String mimeType,
+    required String content,
+    String? subject,
+  }) async {
+    shared.add((fileName: fileName, mimeType: mimeType, content: content));
+    return result;
+  }
+}
+
 // ----------------------------------------------------------------- quiz ----
 
 class FakeQuizRepository implements QuizRepository {

@@ -35,6 +35,7 @@ abstract final class UiText {
   static const notYet = 'Not yet';
 
   // Teacher override
+  static const exportCsv = 'Export as CSV';
   static const changeStatus = 'Change status';
   static const changeStatusHint = 'Tap a student to change their status.';
   static const newStatus = 'New status';

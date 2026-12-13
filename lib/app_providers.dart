@@ -55,6 +55,7 @@ List<SingleChildWidget> buildAppProviders() {
     Provider<ConnectivityRepository>(
       create: (_) => const DnsConnectivityRepository(),
     ),
+    Provider<ShareRepository>(create: (_) => const SystemShareRepository()),
     Provider<ServerTimeRepository>(
       create: (_) => const HttpServerTimeRepository(),
     ),

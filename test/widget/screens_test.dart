@@ -329,6 +329,42 @@ void main() {
       expect(find.text('Changed by teacher: GPS problem'), findsOneWidget);
       expect(find.text('Status updated'), findsOneWidget);
     });
+
+    testWidgets('the export button shares a CSV of the session', (
+      tester,
+    ) async {
+      final session = testSession(
+        startTime: testNow.subtract(const Duration(hours: 1)),
+      ).copyWith(closed: true);
+      final share = FakeShareRepository();
+      await pumpScreen(
+        tester,
+        providers: [
+          ChangeNotifierProvider<DashboardViewModel>(
+            create: (_) => DashboardViewModel(
+              FakeSessionRepository()..seed(session),
+              FakeAttendanceRepository()
+                ..seed(testRecord(studentId: 's1', name: 'Amal Hassan')),
+              FakeClassRepository()
+                ..seedClass(testClass)
+                ..seedEnrollment(
+                  testEnrollment(studentId: 's1', name: 'Amal Hassan'),
+                ),
+              FakeQuizRepository(),
+              session: session,
+              share: share,
+              clock: () => testNow,
+            ),
+          ),
+        ],
+        child: const SessionResultsScreen(),
+      );
+
+      await tester.tap(find.byKey(const Key('exportCsvButton')));
+      await settle(tester);
+
+      expect(share.shared.single.content, contains('Amal Hassan,'));
+    });
   });
 
   // ----------------------------------------------------------- Sign in ----

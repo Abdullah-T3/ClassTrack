@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:google_mlkit_barcode_scanning/google_mlkit_barcode_scanning.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/failures.dart';
@@ -230,5 +232,38 @@ class HttpServerTimeRepository implements ServerTimeRepository {
     } finally {
       client.close(force: true);
     }
+  }
+}
+
+// ---------------------------------------------------------------- share ----
+
+/// The Android share sheet, through the share_plus package. The file is
+/// built in memory; share_plus writes a temporary copy to the app's private
+/// cache so the receiving app can read it.
+class SystemShareRepository implements ShareRepository {
+  const SystemShareRepository();
+
+  @override
+  Future<bool> shareTextFile({
+    required String fileName,
+    required String mimeType,
+    required String content,
+    String? subject,
+  }) async {
+    final file = XFile.fromData(
+      utf8.encode(content),
+      mimeType: mimeType,
+      name: fileName,
+    );
+    final result = await SharePlus.instance.share(
+      ShareParams(
+        files: [file],
+        fileNameOverrides: [fileName],
+        subject: subject,
+      ),
+    );
+    // Android often cannot tell whether the user shared ("unavailable"),
+    // so only an explicit dismissal counts as not shared.
+    return result.status != ShareResultStatus.dismissed;
   }
 }
