@@ -282,8 +282,29 @@ service cloud.firestore {
 
       allow create: if signedIn() && (isValidAttempt() || isValidAbsence());
 
-      // The only update: the teacher storing a quiz score (see above).
-      allow update: if signedIn() && isValidScore();
+      // After the session, the teacher may change a status by hand (for
+      // example when a student's GPS failed), with a written reason. The
+      // status the system recorded is kept in originalStatus.
+      function isValidOverride() {
+        let data = request.resource.data;
+        let session = sessionDoc(resource.data.sessionId);
+        return resource.data.teacherId == uid()
+          && request.time >= session.expiryTime
+          && data.diff(resource.data).affectedKeys().hasOnly(
+               ['status', 'overrideReason', 'overriddenAt', 'originalStatus'])
+          && data.status in ['present', 'rejected', 'absent']
+          && data.status != resource.data.status
+          && data.overrideReason is string
+          && data.overrideReason.trim().size() >= 3
+          && data.overrideReason.size() <= 200
+          && data.overriddenAt == request.time
+          && data.originalStatus
+               == resource.data.get('originalStatus', resource.data.status);
+      }
+
+      // The only updates: the teacher storing a quiz score or changing a
+      // status by hand. Students can never update a record.
+      allow update: if signedIn() && (isValidScore() || isValidOverride());
       allow delete: if false;
     }
   }

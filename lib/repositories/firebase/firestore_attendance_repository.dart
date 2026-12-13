@@ -132,4 +132,25 @@ class FirestoreAttendanceRepository implements AttendanceRepository {
   }
 
   static const _scoreBatchSize = 5;
+
+  @override
+  Future<void> overrideStatus({
+    required AttendanceRecord record,
+    required AttendanceStatus status,
+    required String reason,
+  }) {
+    return guard(
+      () => _records
+          .doc(record.id)
+          .update({
+            'status': status.name,
+            'overrideReason': reason,
+            'overriddenAt': FieldValue.serverTimestamp(),
+            // Kept from the first change, so it always shows what the
+            // system recorded.
+            'originalStatus': (record.originalStatus ?? record.status).name,
+          })
+          .timeout(writeTimeout),
+    );
+  }
 }

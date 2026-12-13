@@ -15,6 +15,9 @@ quiz (Mode 2). Each student gets one record per session: present, rejected
 - Mode 1: location punch-in with clear results (recorded, outside the area,
   session expired, already recorded, mock location)
 - Mode 2: location-restricted five-question quiz with a visible countdown
+- Teacher override after a session: change a student's status by hand
+  (for example when their GPS failed) with a required reason; the original
+  status is kept and the student sees the reason
 - Live teacher dashboard (real-time Firestore streams), session results and
   student attendance history
 - Backend validation in Firestore Security Rules: enrolment, time window

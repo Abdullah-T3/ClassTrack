@@ -85,6 +85,24 @@ class FakeAttendanceRepository implements AttendanceRepository {
     _changes.add(null);
   }
 
+  /// Status changes made by the teacher, in order.
+  final List<String> overrides = [];
+
+  @override
+  Future<void> overrideStatus({
+    required AttendanceRecord record,
+    required AttendanceStatus status,
+    required String reason,
+  }) async {
+    overrides.add('${record.id}:${status.name}:$reason');
+    records[record.id] = record.copyWith(
+      status: status,
+      overrideReason: reason,
+      originalStatus: record.originalStatus ?? record.status,
+    );
+    _changes.add(null);
+  }
+
   Stream<List<AttendanceRecord>> _watch(
     bool Function(AttendanceRecord) test,
   ) async* {

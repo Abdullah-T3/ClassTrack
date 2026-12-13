@@ -150,6 +150,15 @@ abstract class AttendanceRepository {
   /// map from record ID to score. The Security Rules recheck each score
   /// against the answer key.
   Future<void> saveQuizScores(Map<String, int> scoresByRecordId);
+
+  /// The teacher's manual change of a status after the session, for
+  /// example when a student's GPS failed. The reason is stored with the
+  /// record, and so is the status the system first recorded.
+  Future<void> overrideStatus({
+    required AttendanceRecord record,
+    required AttendanceStatus status,
+    required String reason,
+  });
 }
 
 // ------------------------------------------------------------- location ----

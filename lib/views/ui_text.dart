@@ -33,6 +33,24 @@ abstract final class UiText {
   static const closed = 'Closed';
   static const submitted = 'Submitted';
   static const notYet = 'Not yet';
+
+  // Teacher override
+  static const changeStatus = 'Change status';
+  static const changeStatusHint = 'Tap a student to change their status.';
+  static const newStatus = 'New status';
+  static const reason = 'Reason';
+  static const reasonHint = 'Why are you changing it?';
+  static const saveChange = 'Save change';
+  static const statusChanged = 'Status updated';
+  static const recordedAs = 'Recorded as';
+  static const overrideReasons = [
+    'GPS problem',
+    'Phone problem',
+    'Excused',
+    'Recorded by mistake',
+  ];
+  static String changedByTeacher(String reason) =>
+      'Changed by teacher: $reason';
   static const modePunchIn = 'Punch-In';
   static const modeQuiz = 'Quiz';
 

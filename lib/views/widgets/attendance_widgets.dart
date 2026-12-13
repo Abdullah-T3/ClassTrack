@@ -355,6 +355,12 @@ class ScoreBars extends StatelessWidget {
   }
 }
 
+/// "Changed by teacher: [reason]" for a status the teacher changed by hand,
+/// or null. Used by every list that shows a student's record.
+String? overrideNote(AttendanceRecord record) => record.isOverridden
+    ? UiText.changedByTeacher(record.overrideReason!)
+    : null;
+
 /// One past session of the student: date, mode icon, status and quiz score.
 class HistoryRecordTile extends StatelessWidget {
   const HistoryRecordTile({super.key, required this.record, this.className});
@@ -373,6 +379,7 @@ class HistoryRecordTile extends StatelessWidget {
       subtitle: className == null || className!.isEmpty
           ? UiText.modeLabel(record.mode)
           : '$className · ${UiText.modeLabel(record.mode)}',
+      detail: overrideNote(record),
       trailingText: record.quizScore == null
           ? null
           : UiText.scoreOf(record.quizScore!),

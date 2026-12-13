@@ -273,6 +273,8 @@ class AttendanceRecord {
     this.isMocked = false,
     this.quizScore,
     this.answers,
+    this.overrideReason,
+    this.originalStatus,
   });
 
   final String sessionId;
@@ -300,6 +302,40 @@ class AttendanceRecord {
 
   /// The option the student chose for each question, Mode 2 only.
   final List<int>? answers;
+
+  /// Why the teacher changed the status by hand, or null when the status is
+  /// the one the system recorded.
+  final String? overrideReason;
+
+  /// The status the system recorded before the teacher's change.
+  final AttendanceStatus? originalStatus;
+
+  bool get isOverridden => overrideReason != null;
+
+  AttendanceRecord copyWith({
+    AttendanceStatus? status,
+    int? quizScore,
+    String? overrideReason,
+    AttendanceStatus? originalStatus,
+  }) => AttendanceRecord(
+    sessionId: sessionId,
+    classId: classId,
+    teacherId: teacherId,
+    studentId: studentId,
+    studentName: studentName,
+    studentNumber: studentNumber,
+    time: time,
+    status: status ?? this.status,
+    mode: mode,
+    location: location,
+    distance: distance,
+    accuracy: accuracy,
+    isMocked: isMocked,
+    quizScore: quizScore ?? this.quizScore,
+    answers: answers,
+    overrideReason: overrideReason ?? this.overrideReason,
+    originalStatus: originalStatus ?? this.originalStatus,
+  );
 
   /// One record per student per session.
   String get id => recordIdFor(sessionId, studentId);

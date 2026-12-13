@@ -15,6 +15,7 @@ import 'package:classtrack/views/student/punch_in_screen.dart';
 import 'package:classtrack/views/student/quiz_screen.dart';
 import 'package:classtrack/views/student/student_home_screen.dart';
 import 'package:classtrack/views/teacher/live_dashboard_screen.dart';
+import 'package:classtrack/views/teacher/session_results_screen.dart';
 import 'package:classtrack/views/teacher/teacher_home_screen.dart';
 import 'package:classtrack/views/widgets/buttons.dart';
 import 'package:flutter/material.dart';
@@ -268,6 +269,65 @@ void main() {
       expect(record.quizScore, isNull);
       expect(record.answers, [0, 0, 0, 0, 0]);
       expect(find.byKey(const Key('scorePendingText')), findsOneWidget);
+    });
+  });
+
+  // ------------------------------------------------ Teacher override ----
+
+  group('Session results (teacher override)', () {
+    testWidgets('an absent student is changed to present with a reason', (
+      tester,
+    ) async {
+      // A session that ended long ago and was already closed.
+      final session = testSession(
+        startTime: testNow.subtract(const Duration(hours: 1)),
+      ).copyWith(closed: true);
+      final attendance = FakeAttendanceRepository()
+        ..seed(
+          testRecord(
+            studentId: 's1',
+            name: 'Amal Hassan',
+            status: AttendanceStatus.absent,
+          ),
+        );
+
+      await pumpScreen(
+        tester,
+        providers: [
+          ChangeNotifierProvider<DashboardViewModel>(
+            create: (_) => DashboardViewModel(
+              FakeSessionRepository()..seed(session),
+              attendance,
+              FakeClassRepository()
+                ..seedClass(testClass)
+                ..seedEnrollment(
+                  testEnrollment(studentId: 's1', name: 'Amal Hassan'),
+                ),
+              FakeQuizRepository(),
+              session: session,
+              clock: () => testNow,
+            ),
+          ),
+        ],
+        child: const SessionResultsScreen(),
+      );
+
+      await tester.tap(find.text('Amal Hassan'));
+      await settle(tester);
+      expect(find.text('Change status'), findsOneWidget);
+
+      // No reason yet: the button stays disabled.
+      Finder save() => find.byKey(const Key('saveOverrideButton'));
+      expect(tester.widget<PrimaryButton>(save()).onPressed, isNull);
+
+      await tester.tap(find.text('GPS problem'));
+      await settle(tester);
+      await tester.tap(save());
+      await settle(tester);
+
+      expect(attendance.overrides, ['session1_s1:present:GPS problem']);
+      expect(find.text('Changed by teacher: GPS problem'), findsOneWidget);
+      expect(find.text('Status updated'), findsOneWidget);
     });
   });
 

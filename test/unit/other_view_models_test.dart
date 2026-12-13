@@ -147,6 +147,8 @@ void main() {
           .where((r) => r.isAbsent)
           .toList();
       expect(absent.map((r) => r.studentId), containsAll(['s2', 's3']));
+      // Dated at the end of the session, not when the app closed it.
+      expect(absent.first.time, viewModel.session.expiryTime);
       expect(attendance.records, hasLength(3));
 
       viewModel.setFilter(AttendanceStatus.absent);
@@ -245,6 +247,98 @@ void main() {
       expect(forStudent!.hasAnswerKey, isFalse);
       expect(forStudent.correctAnswers, isNull);
       expect(forTeacher!.correctAnswers, [0, 1, 2, 3, 0]);
+    });
+  });
+
+  group('DashboardViewModel (teacher override)', () {
+    late FakeSessionRepository sessions;
+    late FakeAttendanceRepository attendance;
+    var now = testNow;
+
+    setUp(() {
+      now = testNow;
+      sessions = FakeSessionRepository()..seed(testSession());
+      attendance = FakeAttendanceRepository();
+    });
+
+    DashboardViewModel build() => DashboardViewModel(
+      sessions,
+      attendance,
+      FakeClassRepository()
+        ..seedClass(testClass)
+        ..seedEnrollment(testEnrollment(studentId: 's1', name: 'Amal'))
+        ..seedEnrollment(testEnrollment(studentId: 's2', name: 'Basel')),
+      FakeQuizRepository(),
+      session: testSession(),
+      clock: () => now,
+    );
+
+    Future<DashboardViewModel> closedSession() async {
+      final viewModel = build();
+      attendance.seed(testRecord(studentId: 's1', name: 'Amal'));
+      await pumpEventQueue();
+      now = testNow.add(const Duration(minutes: 5));
+      await viewModel.onTimerFinished();
+      await pumpEventQueue();
+      return viewModel;
+    }
+
+    test('no change is allowed while the session runs', () async {
+      final viewModel = build();
+      attendance.seed(testRecord(studentId: 's1', name: 'Amal'));
+      await pumpEventQueue();
+      final row = viewModel.rows.first;
+      expect(viewModel.canOverride(row), isFalse);
+      expect(
+        await viewModel.overrideStatus(
+          row.record!,
+          AttendanceStatus.absent,
+          'Recorded by mistake',
+        ),
+        isFalse,
+      );
+      expect(attendance.overrides, isEmpty);
+      viewModel.dispose();
+    });
+
+    test('an absent student is marked present with a reason', () async {
+      final viewModel = await closedSession();
+      final basel = viewModel.rows.firstWhere((r) => r.studentId == 's2');
+      expect(basel.status, AttendanceStatus.absent);
+      expect(viewModel.canOverride(basel), isTrue);
+
+      final saved = await viewModel.overrideStatus(
+        basel.record!,
+        AttendanceStatus.present,
+        '  GPS problem  ',
+      );
+
+      expect(saved, isTrue);
+      expect(attendance.overrides, ['session1_s2:present:GPS problem']);
+      final record = attendance.records['session1_s2']!;
+      expect(record.status, AttendanceStatus.present);
+      expect(record.originalStatus, AttendanceStatus.absent);
+      expect(record.overrideReason, 'GPS problem');
+      // The session's counts follow the change.
+      expect(viewModel.presentCount, 2);
+      expect(viewModel.session.presentCount, 2);
+      viewModel.dispose();
+    });
+
+    test('a reason shorter than 3 characters is refused', () async {
+      final viewModel = await closedSession();
+      final basel = viewModel.rows.firstWhere((r) => r.studentId == 's2');
+      expect(DashboardViewModel.isValidReason(' ok '), isFalse);
+      expect(
+        await viewModel.overrideStatus(
+          basel.record!,
+          AttendanceStatus.present,
+          'ok',
+        ),
+        isFalse,
+      );
+      expect(attendance.overrides, isEmpty);
+      viewModel.dispose();
     });
   });
 

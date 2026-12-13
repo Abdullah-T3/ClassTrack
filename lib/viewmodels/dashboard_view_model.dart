@@ -152,6 +152,12 @@ class DashboardViewModel extends BaseViewModel {
     return calculateScore(answers, key);
   }
 
+  /// The score shown on a results row, or null.
+  int? scoreForRow(AttendanceRow row) {
+    final record = row.record;
+    return record == null ? null : scoreFor(record);
+  }
+
   List<int> get _scores => [for (final record in _records) ?scoreFor(record)];
 
   /// Quiz answers that have a score here but not yet in Firestore.
@@ -226,6 +232,96 @@ class DashboardViewModel extends BaseViewModel {
     }
   }
 
+  // ---- Teacher override ----
+
+  /// Shortest reason accepted for a manual change (the rules check it too).
+  static const minReasonLength = 3;
+  static const maxReasonLength = 200;
+
+  /// True once the session is over and its results are saved: from then
+  /// on the teacher may change statuses by hand.
+  bool get canChangeStatuses => _session.closed && !isRunning && !_isFinalizing;
+
+  /// True when this student's status can be changed (they have a record).
+  bool canOverride(AttendanceRow row) =>
+      canChangeStatuses && row.record != null;
+
+  /// The statuses a teacher can choose by hand.
+  static const overrideChoices = [
+    AttendanceStatus.present,
+    AttendanceStatus.absent,
+  ];
+
+  /// The status the "Change status" sheet starts on: most changes mark a
+  /// student present, and a present student is most likely being corrected
+  /// to absent.
+  static AttendanceStatus suggestedOverride(AttendanceRecord record) =>
+      record.isPresent ? AttendanceStatus.absent : AttendanceStatus.present;
+
+  static bool isValidReason(String reason) {
+    final length = reason.trim().length;
+    return length >= minReasonLength && length <= maxReasonLength;
+  }
+
+  /// True when [status] and [reason] make a change that can be saved.
+  static bool canSaveOverride(
+    AttendanceRecord record,
+    AttendanceStatus status,
+    String reason,
+  ) => status != record.status && isValidReason(reason);
+
+  /// Changes a student's status by hand with a reason, then updates the
+  /// session's counts. Returns true when saved.
+  Future<bool> overrideStatus(
+    AttendanceRecord record,
+    AttendanceStatus status,
+    String reason,
+  ) async {
+    final text = reason.trim();
+    if (!canChangeStatuses || !canSaveOverride(record, status, text)) {
+      return false;
+    }
+    setError(null);
+    setLoading(true);
+    try {
+      await _attendance.overrideStatus(
+        record: record,
+        status: status,
+        reason: text,
+      );
+      _records = [
+        for (final r in _records)
+          r.id == record.id
+              ? r.copyWith(
+                  status: status,
+                  overrideReason: text,
+                  originalStatus: r.originalStatus ?? r.status,
+                )
+              : r,
+      ];
+      final present = presentCount;
+      final rejected = rejectedCount;
+      final total = totalCount;
+      await _sessions.closeSession(
+        sessionId: _session.id,
+        presentCount: present,
+        rejectedCount: rejected,
+        totalCount: total,
+      );
+      _session = _session.copyWith(
+        presentCount: present,
+        rejectedCount: rejected,
+        totalCount: total,
+      );
+      return true;
+    } catch (error) {
+      setError(messageFor(error));
+      return false;
+    } finally {
+      setLoading(false);
+    }
+  }
+
   // ---- Closing ----
 
   /// "End now": moves the expiry time to now so no more attempts are accepted.
@@ -296,7 +392,9 @@ class DashboardViewModel extends BaseViewModel {
         await _attendance.markAbsent(
           session: _session,
           absentees: absentees,
-          time: _clock(),
+          // Dated when the session ended, not when this app closed it, so
+          // the student's history stays in session order.
+          time: _session.expiryTime,
         );
       }
       await _saveQuizScores();

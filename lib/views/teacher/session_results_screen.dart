@@ -10,6 +10,7 @@ import '../widgets/attendance_widgets.dart';
 import '../widgets/common.dart';
 import '../widgets/formatters.dart';
 import '../widgets/message_card.dart';
+import 'override_status_sheet.dart';
 
 /// C7. Results of one session: the summary, quiz results (Mode 2) and every
 /// enrolled student with their status.
@@ -79,6 +80,15 @@ class SessionResultsScreen extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: AppSpacing.md),
+                  if (vm.canChangeStatuses) ...[
+                    Text(
+                      UiText.changeStatusHint,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                  ],
 
                   // ---- Every enrolled student ----
                   Card(
@@ -101,10 +111,15 @@ class SessionResultsScreen extends StatelessWidget {
                                 _ResultRow(
                                   key: ValueKey('row-${rows[i].studentId}'),
                                   row: rows[i],
-                                  score: rows[i].record == null
-                                      ? null
-                                      : vm.scoreFor(rows[i].record!),
+                                  score: vm.scoreForRow(rows[i]),
                                   running: vm.isRunning,
+                                  onTap: vm.canOverride(rows[i])
+                                      ? () => _openOverride(
+                                          context,
+                                          vm,
+                                          rows[i].record!,
+                                        )
+                                      : null,
                                 ),
                               ],
                             ],
@@ -114,6 +129,25 @@ class SessionResultsScreen extends StatelessWidget {
               ),
       ),
     );
+  }
+
+  Future<void> _openOverride(
+    BuildContext context,
+    DashboardViewModel vm,
+    AttendanceRecord record,
+  ) async {
+    vm.clearError();
+    final saved = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => ChangeNotifierProvider<DashboardViewModel>.value(
+        value: vm,
+        child: OverrideStatusSheet(record: record),
+      ),
+    );
+    if (saved == true && context.mounted) {
+      showAppSnackBar(context, UiText.statusChanged);
+    }
   }
 
   Widget _filterChip(
@@ -295,6 +329,7 @@ class _ResultRow extends StatelessWidget {
     required this.row,
     required this.score,
     required this.running,
+    this.onTap,
   });
 
   final AttendanceRow row;
@@ -303,6 +338,9 @@ class _ResultRow extends StatelessWidget {
   final int? score;
   final bool running;
 
+  /// Opens the "Change status" sheet; null when the row cannot be changed.
+  final VoidCallback? onTap;
+
   @override
   Widget build(BuildContext context) {
     final record = row.record;
@@ -310,17 +348,21 @@ class _ResultRow extends StatelessWidget {
     final AttendanceStatus? status =
         row.status ?? (running ? null : AttendanceStatus.absent);
 
-    // Absent students have no time or distance, so no detail line.
-    final String? detail = record == null || record.isAbsent
+    // Absent students have no time or distance, so no detail line. A
+    // status the teacher changed shows the reason instead.
+    final String? detail = record == null
         ? null
-        : '${formatTimeWithSeconds(record.time)} · '
-              '${formatDistance(record.distance)}'
-              '${record.isMocked ? ' · ${UiText.mockFlag}' : ''}';
-
+        : overrideNote(record) ??
+              (record.isAbsent
+                  ? null
+                  : '${formatTimeWithSeconds(record.time)} · '
+                        '${formatDistance(record.distance)}'
+                        '${record.isMocked ? ' · ${UiText.mockFlag}' : ''}');
     return RecordTile(
       title: row.studentName,
       subtitle: row.studentNumber,
       detail: detail,
+      onTap: onTap,
       trailingText: score == null ? null : UiText.scoreOf(score!),
       trailing: status == null
           ? Text(

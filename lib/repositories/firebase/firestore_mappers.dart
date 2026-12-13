@@ -316,5 +316,15 @@ AttendanceRecord recordFromDoc(Doc doc) {
     answers: answers is List
         ? [for (final a in answers) a is num ? a.toInt() : -1]
         : null,
+    overrideReason: data['overrideReason'] is String
+        ? data['overrideReason'] as String
+        : null,
+    originalStatus: data['originalStatus'] == null
+        ? null
+        : _enum(
+            AttendanceStatus.values,
+            data['originalStatus'],
+            AttendanceStatus.absent,
+          ),
   );
 }
