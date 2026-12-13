@@ -1,0 +1,236 @@
+rules_version = '2';
+
+// ClassTrack - Firestore Security Rules (FR7, NFR2)
+//
+// The app checks every attendance attempt before sending it, but a phone can
+// be modified or its GPS faked, so the same checks are repeated here on the
+// backend. A record is accepted only if:
+//   1. the student writes his/her own record,
+//   2. the student is enrolled in the class,
+//   3. the session is still active (server time, not phone time),
+//   4. the student has no record yet for this session,
+//   5. a "present" record is really inside the teacher's radius.
+//
+// Deploy with:  firebase deploy --only firestore:rules
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ------------------------------------------------------- helpers ----
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function uid() {
+      return request.auth.uid;
+    }
+
+    function userRole() {
+      return get(/databases/$(database)/documents/users/$(uid())).data.role;
+    }
+
+    function classDoc(classId) {
+      return get(/databases/$(database)/documents/classes/$(classId)).data;
+    }
+
+    function sessionDoc(sessionId) {
+      return get(/databases/$(database)/documents/attendance_sessions/$(sessionId)).data;
+    }
+
+    function teaches(classId) {
+      return classDoc(classId).teacherId == uid();
+    }
+
+    // Enrolment documents are named "{classId}_{studentUid}".
+    function isEnrolled(classId, studentId) {
+      return exists(/databases/$(database)/documents/enrollments/$(classId + '_' + studentId));
+    }
+
+    // True when a document ID of the form "{something}_{uid}" belongs to the
+    // caller. Used so a user can check whether his/her own document exists.
+    function isOwnId(docId) {
+      return docId.matches('^[^_]+_' + uid() + '$');
+    }
+
+    // --------------------------------------------------------- users ----
+
+    match /users/{userId} {
+      // A user reads only his/her own profile.
+      allow read: if signedIn() && userId == uid();
+
+      allow create: if signedIn()
+        && userId == uid()
+        && request.resource.data.role in ['teacher', 'student']
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 100;
+
+      // The role can never be changed after sign-up (no privilege escalation).
+      allow update: if signedIn()
+        && userId == uid()
+        && request.resource.data.role == resource.data.role;
+
+      allow delete: if false;
+    }
+
+    // ------------------------------------------------------- classes ----
+
+    match /classes/{classId} {
+      // Any signed-in user may read classes: a student has to find a class
+      // by its join code before being enrolled in it.
+      allow read: if signedIn();
+
+      allow create: if signedIn()
+        && userRole() == 'teacher'
+        && request.resource.data.teacherId == uid()
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.joinCode is string
+        && request.resource.data.joinCode.size() == 6;
+
+      // Only the owner may rename a class; owner and join code are fixed.
+      allow update: if signedIn()
+        && resource.data.teacherId == uid()
+        && request.resource.data.teacherId == resource.data.teacherId
+        && request.resource.data.joinCode == resource.data.joinCode;
+
+      allow delete: if false;
+    }
+
+    // --------------------------------------------------- enrollments ----
+
+    match /enrollments/{enrollmentId} {
+      allow get: if signedIn()
+        && (isOwnId(enrollmentId) || resource.data.teacherId == uid());
+
+      // A student lists his/her own enrolments; a teacher lists those of
+      // his/her own classes.
+      allow list: if signedIn()
+        && (resource.data.studentId == uid() || resource.data.teacherId == uid());
+
+      // A student enrols only himself/herself, once, in an existing class.
+      allow create: if signedIn()
+        && userRole() == 'student'
+        && request.resource.data.studentId == uid()
+        && enrollmentId == request.resource.data.classId + '_' + uid()
+        && request.resource.data.teacherId
+             == classDoc(request.resource.data.classId).teacherId;
+
+      allow update, delete: if false;
+    }
+
+    // ------------------------------------------------------- quizzes ----
+
+    // One quiz per class: the quiz ID is the class ID.
+    match /quizzes/{quizId} {
+      allow get: if signedIn()
+        && (teaches(quizId) || isEnrolled(quizId, uid()));
+      allow list: if false;
+
+      allow create, update: if signedIn()
+        && teaches(quizId)
+        && request.resource.data.classId == quizId
+        && request.resource.data.teacherId == uid()
+        && request.resource.data.questions is list
+        && request.resource.data.questions.size() == 5;
+
+      allow delete: if false;
+    }
+
+    // -------------------------------------------- attendance_sessions ----
+
+    match /attendance_sessions/{sessionId} {
+      // Every signed-in user can see that a session is active.
+      allow read: if signedIn();
+
+      // Only the class teacher starts a session, it lasts exactly 2 minutes,
+      // and its start time must be close to the server's clock.
+      allow create: if signedIn()
+        && teaches(request.resource.data.classId)
+        && request.resource.data.teacherId == uid()
+        && request.resource.data.mode in ['punchIn', 'quiz']
+        && request.resource.data.location is latlng
+        && request.resource.data.radius is number
+        && request.resource.data.radius >= 10
+        && request.resource.data.radius <= 100
+        && request.resource.data.startTime is timestamp
+        && request.resource.data.expiryTime
+             == request.resource.data.startTime + duration.value(2, 'm')
+        && request.resource.data.startTime > request.time - duration.value(2, 'm')
+        && request.resource.data.startTime < request.time + duration.value(2, 'm')
+        && request.resource.data.closed == false;
+
+      // The teacher may only end a session early or close it with its final
+      // counts. The expiry time can move earlier, never later.
+      allow update: if signedIn()
+        && resource.data.teacherId == uid()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(
+             ['expiryTime', 'closed', 'presentCount', 'rejectedCount', 'totalCount'])
+        && request.resource.data.expiryTime <= resource.data.expiryTime;
+
+      allow delete: if false;
+    }
+
+    // --------------------------------------------- attendance_records ----
+
+    // Record documents are named "{sessionId}_{studentUid}". Because the ID
+    // is fixed, a second attempt is an UPDATE of the same document, and
+    // updates are never allowed: one record per student per session.
+    match /attendance_records/{recordId} {
+
+      // A student's own attempt (Mode 1 or Mode 2).
+      function isValidAttempt() {
+        let data = request.resource.data;
+        let session = sessionDoc(data.sessionId);
+        return data.studentId == uid()                         // own record only
+          && recordId == data.sessionId + '_' + uid()          // one per student
+          && data.classId == session.classId
+          && data.teacherId == session.teacherId
+          && isEnrolled(session.classId, uid())                // enrolled
+          && request.time < session.expiryTime                 // session active
+          && data.time == request.time                         // server clock
+          && data.isMocked == false
+          && data.location is latlng
+          && data.status in ['present', 'rejected']
+          // "present" only inside the radius. distance() returns metres;
+          // 1 m of slack absorbs rounding differences with the app's formula.
+          && (data.status == 'rejected'
+              || data.location.distance(session.location) <= session.radius + 1)
+          // Mode 2 must carry five answers and a score from 0 to 5.
+          && (session.mode != 'quiz'
+              || (data.quizScore is int
+                  && data.quizScore >= 0
+                  && data.quizScore <= 5
+                  && data.answers is list
+                  && data.answers.size() == 5));
+      }
+
+      // After a session ends, its teacher marks the remaining enrolled
+      // students as absent.
+      function isValidAbsence() {
+        let data = request.resource.data;
+        let session = sessionDoc(data.sessionId);
+        return session.teacherId == uid()
+          && data.teacherId == uid()
+          && data.classId == session.classId
+          && data.status == 'absent'
+          && recordId == data.sessionId + '_' + data.studentId
+          && request.time >= session.expiryTime
+          && isEnrolled(session.classId, data.studentId);
+      }
+
+      allow get: if signedIn()
+        && (isOwnId(recordId) || resource.data.teacherId == uid());
+
+      // A student lists only his/her own records; a teacher lists only the
+      // records of his/her own sessions.
+      allow list: if signedIn()
+        && (resource.data.studentId == uid() || resource.data.teacherId == uid());
+
+      allow create: if signedIn() && (isValidAttempt() || isValidAbsence());
+
+      allow update, delete: if false;
+    }
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "firestore": {
+    "database": "(default)",
+    "location": "eur3",
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json"
+  },
+  "emulators": {
+    "firestore": {
+      "port": 8080
+    },
+    "ui": {
+      "enabled": false
+    }
+  },
+  "flutter": {
+    "platforms": {
+      "android": {
+        "default": {
+          "projectId": "classtrack-nct-eepkm",
+          "appId": "1:711940671875:android:6bd94890724cf78e224eb6",
+          "fileOutput": "android/app/google-services.json"
+        }
+      },
+      "dart": {
+        "lib/firebase_options.dart": {
+          "projectId": "classtrack-nct-eepkm",
+          "configurations": {
+            "android": "1:711940671875:android:6bd94890724cf78e224eb6"
+          }
+        }
+      }
+    }
+  }
+}

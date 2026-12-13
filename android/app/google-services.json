@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "711940671875",
+    "project_id": "classtrack-nct-eepkm",
+    "storage_bucket": "classtrack-nct-eepkm.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:711940671875:android:6bd94890724cf78e224eb6",
+        "android_client_info": {
+          "package_name": "com.nct.classtrack"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBU4DCVRfG95-3tRYH3cxnM93y3ZD6fMdc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
