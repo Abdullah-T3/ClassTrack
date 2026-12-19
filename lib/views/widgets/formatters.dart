@@ -40,12 +40,17 @@ String formatAccuracy(double? meters) {
   return '±${meters.round()} m';
 }
 
-/// "10:02".
-String formatTime(DateTime t) => '${_two(t.hour)}:${_two(t.minute)}';
+/// "10:02 AM".
+int _hour12(DateTime t) => t.hour % 12 == 0 ? 12 : t.hour % 12;
 
-/// "10:02:41", used on the live dashboard where seconds matter.
+String _period(DateTime t) => t.hour < 12 ? 'AM' : 'PM';
+
+String formatTime(DateTime t) =>
+    '${_hour12(t)}:${_two(t.minute)} ${_period(t)}';
+
+/// "10:02:41 AM", used on the live dashboard where seconds matter.
 String formatTimeWithSeconds(DateTime t) =>
-    '${formatTime(t)}:${_two(t.second)}';
+    '${_hour12(t)}:${_two(t.minute)}:${_two(t.second)} ${_period(t)}';
 
 /// "Mon 14 Dec".
 String formatDate(DateTime t) =>
