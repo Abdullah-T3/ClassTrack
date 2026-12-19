@@ -52,7 +52,7 @@ abstract final class UiText {
   ];
   static String changedByTeacher(String reason) =>
       'Changed by teacher: $reason';
-  static const modePunchIn = 'Punch-In';
+  static const modePunchIn = 'Check-In';
   static const modeQuiz = 'Quiz';
 
   static String statusLabel(AttendanceStatus status) => switch (status) {
@@ -205,7 +205,7 @@ abstract final class UiText {
   static String taughtBy(String teacher) => 'Teacher: $teacher';
 
   // ---- Student class detail and history ----
-  static const punchInNow = 'Punch in now';
+  static const punchInNow = 'Check in now';
   static const startQuiz = 'Start quiz';
   static const viewResult = 'View result';
   static const myAttendance = 'My attendance';
@@ -219,7 +219,7 @@ abstract final class UiText {
       'Present $present of $total sessions';
 
   // ---- Punch-in ----
-  static const punchIn = 'Punch in';
+  static const punchIn = 'Check in';
   static const checking = 'Checking…';
   static const insideArea = 'Inside the area';
   static const outsideArea = 'Outside the area';
@@ -265,9 +265,9 @@ abstract final class UiText {
   static String goToQuestion(int number) => 'Go to question $number';
 
   // ---- Permission rationale and errors ----
-  static const locationRationaleTitle = 'Allow location while you punch in';
+  static const locationRationaleTitle = 'Allow location while you check in';
   static const locationRationale =
-      'ClassTrack uses your location only while you punch in, to confirm '
+      'ClassTrack uses your location only while you check in, to confirm '
       'you are in the room.';
   static const cameraRationaleTitle = 'Allow the camera to scan';
   static const cameraRationale =

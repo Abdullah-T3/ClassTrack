@@ -50,7 +50,7 @@ class AttendanceCsv {
     final lines = <List<String>>[
       ['Class', session.className],
       ['Session', '${_date(session.startTime)} ${_time(session.startTime)}'],
-      ['Mode', session.isQuiz ? 'Quiz' : 'Punch-In'],
+      ['Mode', session.isQuiz ? 'Quiz' : 'Check-In'],
       ['Radius (m)', session.radius.round().toString()],
       const [],
       header,

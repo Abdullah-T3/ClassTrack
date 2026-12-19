@@ -14,7 +14,7 @@ class AppStrings {
   static const mockLocationHint = 'Turn off any fake GPS app and try again.';
 
   // ---- Location and network problems ----
-  static const permissionNeeded = 'Location permission is needed to punch in';
+  static const permissionNeeded = 'Location permission is needed to check in';
   static const permissionBlocked =
       'Location permission is blocked. Open Settings to allow it.';
   static const locationOff = 'Turn on location to continue';
