@@ -1,5 +1,8 @@
 import 'package:firebase_core/firebase_core.dart';
+import 'dart:ui' show FramePhase, FrameTiming;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:provider/provider.dart';
 
 import 'app.dart';
@@ -8,6 +11,17 @@ import 'firebase_options.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  if (const bool.fromEnvironment('PERF')) {
+    SchedulerBinding.instance.addTimingsCallback((List<FrameTiming> timings) {
+      for (final t in timings) {
+        debugPrint('FT ${t.buildDuration.inMicroseconds} '
+            '${t.rasterDuration.inMicroseconds} '
+            '${t.totalSpan.inMicroseconds} '
+            '${t.timestampInMicroseconds(FramePhase.rasterFinish)}');
+      }
+    });
+  }
 
   try {
     await Firebase.initializeApp(

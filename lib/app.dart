@@ -31,6 +31,7 @@ class ClassTrackApp extends StatelessWidget {
     return MaterialApp(
       title: AppStrings.appName,
       debugShowCheckedModeBanner: false,
+      showPerformanceOverlay: const bool.fromEnvironment('OVERLAY'),
       theme: AppTheme.light(),
       darkTheme: AppTheme.dark(),
       themeMode: themeMode,
